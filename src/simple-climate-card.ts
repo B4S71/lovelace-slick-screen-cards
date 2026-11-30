@@ -49,6 +49,13 @@ interface ActivityBand {
   end: number;
 }
 
+/** One end of the house-wide range: value, its sensor and the room it sits in. */
+interface Extreme {
+  value: number;
+  entityId: string;
+  area?: string;
+}
+
 interface GraphHistory {
   points: number[];
   bands: ActivityBand[];
@@ -310,6 +317,99 @@ export class SimpleClimateCard extends LitElement {
   private _formatTemperature(value: unknown): string {
     const numericValue = typeof value === 'number' ? value : parseFloat(String(value));
     return Number.isFinite(numericValue) ? `${numericValue}°` : '--';
+  }
+
+  /** Sensor list used for the house-wide min/max of one measurement. */
+  private _resolveMinMaxSources(kind: 'temperature' | 'humidity'): string[] {
+    const explicit = kind === 'temperature' ? this.config.temperature_sensors : this.config.humidity_sensors;
+    if (Array.isArray(explicit)) {
+      return explicit.filter((id): id is string => typeof id === 'string' && id.includes('.'));
+    }
+
+    const aggregateId = kind === 'temperature'
+      ? (this.config.indoor_temperature_entity || this.config.sensors?.temp)
+      : (this.config.indoor_humidity_entity || this.config.humidity_entity);
+    if (!aggregateId) return [];
+
+    // min_max / group helpers list their members in the `entity_id` attribute.
+    const members = this.hass?.states?.[aggregateId]?.attributes?.entity_id;
+    if (Array.isArray(members)) {
+      return members.filter((id): id is string => typeof id === 'string' && id.includes('.'));
+    }
+    if (typeof members === 'string' && members.includes('.')) return [members];
+    return [];
+  }
+
+  /** Area name of an entity, via its own area or its device's area. */
+  private _resolveAreaName(entityId: string): string | undefined {
+    const hass = this.hass as any;
+    const entry = hass?.entities?.[entityId];
+    let areaId: string | undefined = entry?.area_id ?? undefined;
+    if (!areaId && entry?.device_id) areaId = hass?.devices?.[entry.device_id]?.area_id ?? undefined;
+    if (!areaId) return undefined;
+    const name = hass?.areas?.[areaId]?.name;
+    return typeof name === 'string' && name.length ? name : undefined;
+  }
+
+  /**
+   * Lowest and highest reading across the given sensors. Unavailable / unknown /
+   * non-numeric states are skipped. Every inspected sensor is registered for
+   * change detection so the sub-status stays live.
+   */
+  private _collectExtremes(entityIds: string[]): { min?: Extreme; max?: Extreme } {
+    let min: Extreme | undefined;
+    let max: Extreme | undefined;
+
+    for (const entityId of entityIds) {
+      this._entityIds.add(entityId);
+      const stateObj = this.hass?.states?.[entityId];
+      if (!stateObj) continue;
+      const raw = stateObj.state;
+      if (raw === 'unavailable' || raw === 'unknown' || raw === '' || raw === undefined) continue;
+      const value = parseFloat(String(raw));
+      if (!Number.isFinite(value)) continue;
+
+      const reading: Extreme = { value, entityId, area: this._resolveAreaName(entityId) };
+      if (!min || value < min.value) min = reading;
+      if (!max || value > max.value) max = reading;
+    }
+
+    return { min, max };
+  }
+
+  private _renderMinMax(kind: 'temperature' | 'humidity'): unknown {
+    if (this.config.show_min_max === false) return html``;
+
+    const sources = this._resolveMinMaxSources(kind);
+    if (!sources.length) return html``;
+
+    const { min, max } = this._collectExtremes(sources);
+    if (!min || !max) return html``;
+
+    const showArea = this.config.show_min_max_area !== false;
+    const format = (value: number) => (kind === 'temperature'
+      ? `${value.toFixed(1)}°`
+      : `${Math.round(value)}%`);
+
+    const item = (icon: string, reading: Extreme) => html`
+      <span
+        class="range-item"
+        title="${reading.area ? `${reading.area}: ` : ''}${format(reading.value)}"
+        @click=${(ev: Event) => this._openEntityMoreInfo(reading.entityId, ev)}
+      >
+        <span class="range-arrow">${icon}</span>${format(reading.value)}${showArea && reading.area
+          ? html`<span class="range-area">${reading.area}</span>`
+          : html``}
+      </span>
+    `;
+
+    return html`
+      <div class="reading-range">
+        ${item('↓', min)}
+        <span class="range-sep">·</span>
+        ${item('↑', max)}
+      </div>
+    `;
   }
 
   private _getClimateModeIcon(stateObj: any): string {
@@ -710,6 +810,19 @@ export class SimpleClimateCard extends LitElement {
     if (targetLow === undefined) targetLow = 20;
     if (targetHigh === undefined) targetHigh = 24;
 
+    // 1b. Determine current humidity (own sensor wins, else the climate attribute)
+    let currentHumidity: number | undefined;
+    const humidityEntityId = this.config.humidity_entity;
+    if (humidityEntityId && this.hass.states[humidityEntityId]) {
+      const parsed = parseFloat(this.hass.states[humidityEntityId].state);
+      if (Number.isFinite(parsed)) currentHumidity = parsed;
+    }
+    if (currentHumidity === undefined) {
+      const fromClimate = parseFloat(String(stateObj.attributes.current_humidity));
+      if (Number.isFinite(fromClimate)) currentHumidity = fromClimate;
+    }
+    const showHumidity = this.config.show_humidity !== false && currentHumidity !== undefined;
+
     // Sensor overrides
     if (this.config.sensors?.target_low && this.hass.states[this.config.sensors.target_low]) {
         targetLow = parseFloat(this.hass.states[this.config.sensors.target_low].state);
@@ -758,8 +871,26 @@ export class SimpleClimateCard extends LitElement {
           <div class="header">
            <div class="header-left">
              <div class="name">${name}</div>
-             <div class="temp-big">
-              ${currentTemp !== undefined ? html`${currentTemp}<span class="unit">°</span>` : '--'}
+             <div class="readings">
+               <div class="reading">
+                 <div class="temp-big">
+                  ${currentTemp !== undefined ? html`${currentTemp}<span class="unit">°</span>` : '--'}
+                 </div>
+                 ${this._renderMinMax('temperature')}
+               </div>
+               ${showHumidity
+                 ? html`
+                     <div
+                       class="reading humidity-reading"
+                       @click=${(ev: Event) => this._openEntityMoreInfo(humidityEntityId, ev)}
+                     >
+                       <div class="temp-big humidity-big">
+                         ${Math.round(currentHumidity as number)}<span class="unit">%</span>
+                       </div>
+                       ${this._renderMinMax('humidity')}
+                     </div>
+                   `
+                 : html``}
              </div>
            </div>
              <div class="header-right">
@@ -949,6 +1080,72 @@ export class SimpleClimateCard extends LitElement {
         vertical-align: top;
         opacity: 0.8;
         font-weight: 200;
+      }
+
+      /* Temperature and humidity side by side, each with its own min/max sub-status */
+      .readings {
+        display: flex;
+        align-items: flex-start;
+        gap: clamp(10px, 4cqi, 22px);
+        min-width: 0;
+        flex-wrap: wrap;
+      }
+      .reading {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        min-width: 0;
+      }
+      .humidity-reading {
+        cursor: pointer;
+      }
+      .humidity-big {
+        font-size: clamp(1.4rem, 6.5cqi, 2.6rem);
+        opacity: 0.92;
+      }
+      .humidity-big .unit {
+        font-size: clamp(0.8rem, 3cqi, 1.4rem);
+      }
+      .reading-range {
+        display: flex;
+        align-items: baseline;
+        gap: 4px;
+        margin-top: 3px;
+        font-size: clamp(0.58rem, 2.1cqi, 0.78rem);
+        font-weight: 400;
+        opacity: 0.82;
+        line-height: 1.1;
+        white-space: nowrap;
+        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+      }
+      .reading-range .range-item {
+        display: inline-flex;
+        align-items: baseline;
+        gap: 2px;
+        cursor: pointer;
+      }
+      .reading-range .range-arrow {
+        opacity: 0.7;
+        font-size: 0.92em;
+      }
+      .reading-range .range-area {
+        margin-left: 3px;
+        opacity: 0.68;
+        font-weight: 300;
+        max-width: 13ch;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .reading-range .range-sep {
+        opacity: 0.45;
+      }
+
+      /* Narrow cards: drop the room names, keep the numbers */
+      @container (max-width: 260px) {
+        .reading-range .range-area {
+          display: none;
+        }
       }
       
       .header-right {
@@ -1254,7 +1451,15 @@ class SimpleClimateCardEditor extends LitElement {
         { name: "show_hot_water_graph", label: "Show Hot Water 24h Graph", selector: { boolean: {} } },
         { name: "hot_water_graph_entity", label: "Hot Water Graph Entity (optional)", selector: { entity: {} } },
         { name: "show_activity_bands", label: "Shade Heating / Hot Water Periods in Graphs (default on)", selector: { boolean: {} } },
-        { name: "heating_active_entity", label: "Heating Active Entity (optional, default: hvac_action)", selector: { entity: {} } }
+        { name: "heating_active_entity", label: "Heating Active Entity (optional, default: hvac_action)", selector: { entity: {} } },
+        { name: "humidity_entity", label: "Humidity Entity (optional, default: climate current_humidity)", selector: { entity: { domain: "sensor" } } },
+        { name: "show_humidity", label: "Show Humidity next to Temperature (default on)", selector: { boolean: {} } },
+        { name: "show_min_max", label: "Show House Min / Max Sub-Status (default on)", selector: { boolean: {} } },
+        { name: "show_min_max_area", label: "Show Room Name in Min / Max (default on)", selector: { boolean: {} } },
+        { name: "indoor_temperature_entity", label: "Indoor Temperature Aggregate (min_max / group helper)", selector: { entity: { domain: "sensor" } } },
+        { name: "indoor_humidity_entity", label: "Indoor Humidity Aggregate (optional, default: Humidity Entity)", selector: { entity: { domain: "sensor" } } },
+        { name: "temperature_sensors", label: "Temperature Sensors for Min / Max (optional explicit list)", selector: { entity: { domain: "sensor", multiple: true } } },
+        { name: "humidity_sensors", label: "Humidity Sensors for Min / Max (optional explicit list)", selector: { entity: { domain: "sensor", multiple: true } } }
       ];
 
       return html`

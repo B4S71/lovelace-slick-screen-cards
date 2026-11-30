@@ -41,6 +41,17 @@ export declare class SimpleClimateCard extends LitElement {
     private _getChartPalette;
     private _syncCharts;
     private _formatTemperature;
+    /** Sensor list used for the house-wide min/max of one measurement. */
+    private _resolveMinMaxSources;
+    /** Area name of an entity, via its own area or its device's area. */
+    private _resolveAreaName;
+    /**
+     * Lowest and highest reading across the given sensors. Unavailable / unknown /
+     * non-numeric states are skipped. Every inspected sensor is registered for
+     * change detection so the sub-status stays live.
+     */
+    private _collectExtremes;
+    private _renderMinMax;
     private _getClimateModeIcon;
     private _getHotWaterModeIcon;
     private _isHotWaterActive;

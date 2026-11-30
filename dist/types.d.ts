@@ -120,6 +120,32 @@ export interface SimpleClimateCardConfig extends LovelaceCardConfig {
         target_high?: string;
         target_low?: string;
     };
+    /**
+     * Current indoor humidity shown next to the big temperature.
+     * Falls back to the climate entity's `current_humidity` attribute.
+     */
+    humidity_entity?: string;
+    /** Show the humidity next to the temperature (default: true when a value exists) */
+    show_humidity?: boolean;
+    /** Show the small house-wide min/max sub-status under the big values (default: true) */
+    show_min_max?: boolean;
+    /** Show the area name of the coldest / warmest / driest / wettest room (default: true) */
+    show_min_max_area?: boolean;
+    /**
+     * Aggregate entity (min_max / group helper) whose `entity_id` attribute lists the
+     * indoor temperature sensors used for the house-wide min/max.
+     * Falls back to `sensors.temp`.
+     */
+    indoor_temperature_entity?: string;
+    /**
+     * Aggregate entity whose `entity_id` attribute lists the indoor humidity sensors.
+     * Falls back to `humidity_entity`.
+     */
+    indoor_humidity_entity?: string;
+    /** Explicit sensor list for the temperature min/max (wins over the aggregate entity) */
+    temperature_sensors?: string[];
+    /** Explicit sensor list for the humidity min/max (wins over the aggregate entity) */
+    humidity_sensors?: string[];
 }
 export interface EnergyFlowCardConfig extends LovelaceCardConfig {
     type: 'custom:slick-energy-flow-card';
