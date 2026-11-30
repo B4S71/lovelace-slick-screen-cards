@@ -391,23 +391,26 @@ export class SimpleClimateCard extends LitElement {
       ? `${value.toFixed(1)}°`
       : `${Math.round(value)}%`);
 
-    const item = (icon: string, reading: Extreme) => html`
-      <span
-        class="range-item"
-        title="${reading.area ? `${reading.area}: ` : ''}${format(reading.value)}"
-        @click=${(ev: Event) => this._openEntityMoreInfo(reading.entityId, ev)}
-      >
-        <span class="range-arrow">${icon}</span>${format(reading.value)}${showArea && reading.area
-          ? html`<span class="range-area">${reading.area}</span>`
-          : html``}
-      </span>
-    `;
+    const group = (arrow: string, fallbackLabel: string, reading: Extreme) => {
+      const label = (showArea && reading.area) ? reading.area : fallbackLabel;
+      return html`
+        <div
+          class="range-group"
+          title="${reading.area ? `${reading.area}: ` : ''}${format(reading.value)}"
+          @click=${(ev: Event) => this._openEntityMoreInfo(reading.entityId, ev)}
+        >
+          <div class="range-label">
+            <span class="range-arrow">${arrow}</span><span class="range-area">${label}</span>
+          </div>
+          <div class="range-val">${format(reading.value)}</div>
+        </div>
+      `;
+    };
 
     return html`
-      <div class="reading-range">
-        ${item('↓', min)}
-        <span class="range-sep">·</span>
-        ${item('↑', max)}
+      <div class="range-row">
+        ${group('↓', 'Min', min)}
+        ${group('↑', 'Max', max)}
       </div>
     `;
   }
@@ -871,27 +874,6 @@ export class SimpleClimateCard extends LitElement {
           <div class="header">
            <div class="header-left">
              <div class="name">${name}</div>
-             <div class="readings">
-               <div class="reading">
-                 <div class="temp-big">
-                  ${currentTemp !== undefined ? html`${currentTemp}<span class="unit">°</span>` : '--'}
-                 </div>
-                 ${this._renderMinMax('temperature')}
-               </div>
-               ${showHumidity
-                 ? html`
-                     <div
-                       class="reading humidity-reading"
-                       @click=${(ev: Event) => this._openEntityMoreInfo(humidityEntityId, ev)}
-                     >
-                       <div class="temp-big humidity-big">
-                         ${Math.round(currentHumidity as number)}<span class="unit">%</span>
-                       </div>
-                       ${this._renderMinMax('humidity')}
-                     </div>
-                   `
-                 : html``}
-             </div>
            </div>
              <div class="header-right">
                 <ha-icon icon="${icon}" class="main-icon"></ha-icon>
@@ -899,10 +881,29 @@ export class SimpleClimateCard extends LitElement {
              </div>
           </div>
 
+          <div class="readings ${showHumidity ? 'with-humidity' : 'single'}">
+               <div class="temp-big value-temp">
+                 ${currentTemp !== undefined ? html`${currentTemp}<span class="unit">°</span>` : '--'}
+               </div>
+               <div class="range-slot slot-temp">${this._renderMinMax('temperature')}</div>
+               ${showHumidity
+                 ? html`
+                     <div class="reading-sep"></div>
+                     <div
+                       class="temp-big humidity-big value-hum"
+                       @click=${(ev: Event) => this._openEntityMoreInfo(humidityEntityId, ev)}
+                     >
+                       ${Math.round(currentHumidity as number)}<span class="unit">%</span>
+                     </div>
+                     <div class="range-slot slot-hum">${this._renderMinMax('humidity')}</div>
+                   `
+                 : html``}
+          </div>
+
           <div class="spacer"></div>
 
          <div class="metrics-row">
-           <div class="footer-metrics">
+           <div class="footer-metrics ${hotWaterStateObj ? 'two-cols' : 'one-col'}">
                <div class="targets">
                  ${this._renderTargets(stateObj, targetLow, targetHigh)}
                </div>
@@ -1055,6 +1056,7 @@ export class SimpleClimateCard extends LitElement {
         display: flex;
         justify-content: space-between;
         align-items: flex-start;
+        gap: clamp(8px, 2.5cqi, 20px);
         flex: 0 0 auto;
         min-height: 0;
       }
@@ -1062,7 +1064,8 @@ export class SimpleClimateCard extends LitElement {
       .header-left {
         display: flex;
         flex-direction: column;
-        align-items: flex-start;
+        align-items: stretch;
+        flex: 1 1 auto;
         min-width: 0;
       }
       
@@ -1082,69 +1085,116 @@ export class SimpleClimateCard extends LitElement {
         font-weight: 200;
       }
 
-      /* Temperature and humidity side by side, each with its own min/max sub-status */
+      /*
+       * Temperature and humidity share one grid: both values sit in row 1 on a
+       * common bottom edge, both min/max chips in row 2, so the columns line up
+       * even though the two values use different font sizes.
+       */
       .readings {
-        display: flex;
-        align-items: flex-start;
-        gap: clamp(10px, 4cqi, 22px);
+        display: grid;
+        row-gap: 0;
+        align-items: end;
+        width: 100%;
         min-width: 0;
-        flex-wrap: wrap;
+        flex: 0 0 auto;
+        margin-top: clamp(2px, 0.8cqi, 6px);
       }
-      .reading {
+      .readings.single {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      /*
+       * 1fr | 1fr with a hairline centred in the gutter: the two 3.5px gaps plus
+       * the 1px rule add up to the 8px gutter of .graph-row and .footer-metrics,
+       * so values, controls and graphs all sit on the same two columns.
+       */
+      .readings.with-humidity {
+        grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr);
+        column-gap: 3.5px;
+      }
+      .readings.with-humidity > .value-temp { grid-area: 1 / 1; }
+      .readings.with-humidity > .slot-temp  { grid-area: 2 / 1; }
+      .readings.with-humidity > .value-hum  { grid-area: 1 / 3; }
+      .readings.with-humidity > .slot-hum   { grid-area: 2 / 3; }
+      .readings.with-humidity > .reading-sep { grid-area: 1 / 2 / 3 / 3; }
+
+      /* Vertical rule separating the temperature block from the humidity block */
+      .reading-sep {
+        width: 1px;
+        align-self: stretch;
+        justify-self: center;
+        background: linear-gradient(
+          to bottom,
+          rgba(255, 255, 255, 0.04),
+          rgba(255, 255, 255, 0.28) 30%,
+          rgba(255, 255, 255, 0.28) 78%,
+          rgba(255, 255, 255, 0.04)
+        );
+      }
+      .range-slot {
+        min-width: 0;
+        display: flex;
+      }
+      .humidity-big {
+        font-size: clamp(1.4rem, 7cqi, 2.8rem);
+        opacity: 0.94;
+        cursor: pointer;
+      }
+      .humidity-big .unit {
+        font-size: clamp(0.8rem, 3cqi, 1.5rem);
+      }
+
+      .range-row {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: start;
+        gap: clamp(8px, 2.2cqi, 18px);
+        box-sizing: border-box;
+        width: 100%;
+        margin-top: clamp(6px, 1.5cqi, 11px);
+        text-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+      }
+      .range-group {
         display: flex;
         flex-direction: column;
         align-items: flex-start;
+        text-align: left;
         min-width: 0;
-      }
-      .humidity-reading {
         cursor: pointer;
+        line-height: 1.2;
       }
-      .humidity-big {
-        font-size: clamp(1.4rem, 6.5cqi, 2.6rem);
-        opacity: 0.92;
-      }
-      .humidity-big .unit {
-        font-size: clamp(0.8rem, 3cqi, 1.4rem);
-      }
-      .reading-range {
+      .range-label {
         display: flex;
-        align-items: baseline;
-        gap: 4px;
-        margin-top: 3px;
-        font-size: clamp(0.58rem, 2.1cqi, 0.78rem);
-        font-weight: 400;
-        opacity: 0.82;
-        line-height: 1.1;
-        white-space: nowrap;
-        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
-      }
-      .reading-range .range-item {
-        display: inline-flex;
-        align-items: baseline;
-        gap: 2px;
-        cursor: pointer;
-      }
-      .reading-range .range-arrow {
+        align-items: center;
+        gap: 3px;
+        max-width: 100%;
+        min-width: 0;
+        font-size: clamp(0.5rem, 1.8cqi, 0.68rem);
+        text-transform: uppercase;
+        letter-spacing: 0.3px;
         opacity: 0.7;
-        font-size: 0.92em;
       }
-      .reading-range .range-area {
-        margin-left: 3px;
-        opacity: 0.68;
-        font-weight: 300;
-        max-width: 13ch;
+      .range-label .range-arrow {
+        flex: 0 0 auto;
+        opacity: 0.85;
+        font-size: 1.05em;
+      }
+      .range-label .range-area {
+        min-width: 0;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
       }
-      .reading-range .range-sep {
-        opacity: 0.45;
+      .range-val {
+        margin-top: 1px;
+        font-size: clamp(0.8rem, 2.6cqi, 1.05rem);
+        font-weight: 300;
+        white-space: nowrap;
       }
 
-      /* Narrow cards: drop the room names, keep the numbers */
-      @container (max-width: 260px) {
-        .reading-range .range-area {
-          display: none;
+      /* Narrow cards: stack temperature and humidity, keep the chips readable */
+      @container (max-width: 320px) {
+        .readings {
+          grid-template-columns: minmax(0, 1fr);
         }
       }
       
@@ -1178,19 +1228,26 @@ export class SimpleClimateCard extends LitElement {
       }
 
       .metrics-row {
-        display: flex;
-        justify-content: flex-end;
-        align-items: center;
+        display: block;
         flex: 0 0 auto;
         min-height: 0;
         margin-bottom: 6px;
       }
+      /* Same column rhythm as .graph-row so controls and graphs line up */
       .footer-metrics {
-        display: flex;
+        display: grid;
+        gap: 8px;
         align-items: center;
-        justify-content: flex-end;
-        gap: 10px;
-        flex-wrap: wrap;
+        width: 100%;
+      }
+      .footer-metrics.one-col {
+        grid-template-columns: 1fr;
+      }
+      .footer-metrics.two-cols {
+        grid-template-columns: 1fr 1fr;
+      }
+      .footer-metrics > .targets {
+        justify-self: start;
       }
       
       .name {
