@@ -1322,10 +1322,17 @@ export class SimpleClimateCard extends LitElement {
         align-items: center;
         gap: 4px;
       }
+      /* Same fade-out rule as .reading-sep, so every separator matches */
       .divider {
         width: 1px;
-        height: 28px;
-        background: rgba(255,255,255,0.3);
+        height: 30px;
+        background: linear-gradient(
+          to bottom,
+          rgba(255, 255, 255, 0.04),
+          rgba(255, 255, 255, 0.28) 30%,
+          rgba(255, 255, 255, 0.28) 78%,
+          rgba(255, 255, 255, 0.04)
+        );
         margin: 0 12px;
       }
       .bubble-icon {
