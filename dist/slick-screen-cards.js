@@ -330,6 +330,19 @@ function ft(t){return t+.5|0}customElements.get("slick-squircle-clock-card")||cu
       .readings.with-humidity > .slot-hum   { grid-area: 2 / 3; }
       .readings.with-humidity > .reading-sep { grid-area: 1 / 2 / 3 / 3; }
 
+      /*
+       * Breathing room around the rule. The right-hand inset matches .graph-tile's
+       * 11px padding, so the humidity texts line up with the tank graph's labels.
+       */
+      .readings.with-humidity > .value-temp,
+      .readings.with-humidity > .slot-temp {
+        padding-right: 11px;
+      }
+      .readings.with-humidity > .value-hum,
+      .readings.with-humidity > .slot-hum {
+        padding-left: 11px;
+      }
+
       /* Vertical rule separating the temperature block from the humidity block */
       .reading-sep {
         width: 1px;
@@ -444,6 +457,7 @@ function ft(t){return t+.5|0}customElements.get("slick-squircle-clock-card")||cu
         display: block;
         flex: 0 0 auto;
         min-height: 0;
+        margin-top: clamp(8px, 2cqi, 14px);
         margin-bottom: 6px;
       }
       /* Same column rhythm as .graph-row so controls and graphs line up */
@@ -459,8 +473,15 @@ function ft(t){return t+.5|0}customElements.get("slick-squircle-clock-card")||cu
       .footer-metrics.two-cols {
         grid-template-columns: 1fr 1fr;
       }
+      /* Same width as the graph tile below, content spread evenly inside */
       .footer-metrics > .targets {
-        justify-self: start;
+        justify-self: stretch;
+        width: 100%;
+        box-sizing: border-box;
+        justify-content: space-between;
+      }
+      .footer-metrics > .targets > .divider {
+        margin: 0;
       }
       
       .name {
@@ -607,7 +628,7 @@ function ft(t){return t+.5|0}customElements.get("slick-squircle-clock-card")||cu
       }
       .graph-body {
         margin-top: 5px;
-        height: 60px;
+        height: 52px;
         position: relative;
         display: grid;
         grid-template-rows: minmax(0, 1fr) auto;
