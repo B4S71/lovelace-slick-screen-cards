@@ -160,6 +160,18 @@ export interface SimpleClimateCardConfig extends LovelaceCardConfig {
   temperature_sensors?: string[];
   /** Explicit sensor list for the humidity min/max (wins over the aggregate entity) */
   humidity_sensors?: string[];
+  /** Degrees outside the target band at which the surface colour is fully saturated (default: 3) */
+  temperature_span?: number;
+  /** Air quality score, 0..100, higher is better (Amazon Air Quality Monitor) */
+  air_quality_entity?: string;
+  /** Per-room "ventilation needed" booleans; on = this room asks for ventilation */
+  ventilation_entities?: string[];
+  /** Below this the air counts as dry (default: 40) */
+  humidity_low?: number;
+  /** Above this the air counts as humid (default: 65) */
+  humidity_high?: number;
+  /** A flagged room at or above this is urgent (default: 80) */
+  humidity_critical?: number;
 }
 
 // Energy Flow Card Types

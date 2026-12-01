@@ -21,6 +21,15 @@ import type {
   HistoryState,
 } from './types';
 import { collectConfigEntityIds, hasRelevantChange } from './hass-utils';
+import {
+  airQualityLevel,
+  LEVEL_COLORS,
+  surfaceColor,
+  temperatureRelation,
+  ventilationState,
+  type Level,
+  type TemperatureRelation,
+} from './climate-colors';
 
 Chart.register(LineController, LineElement, PointElement, LinearScale, CategoryScale, Filler, Tooltip);
 
@@ -200,17 +209,10 @@ export class SimpleClimateCard extends LitElement {
   }
 
   private _getChartPalette(colorClass: string): { line: string; fill: string } {
-    if (colorClass === 'tank-graph') {
-      return {
-        line: '#9ad9ff',
-        fill: 'rgba(79, 195, 247, 0.2)',
-      };
-    }
-
-    return {
-      line: '#ffd59a',
-      fill: 'rgba(255, 183, 77, 0.2)',
-    };
+    // Neutral lines: colour is reserved for state, see climate-colors.ts
+    return colorClass === 'tank-graph'
+      ? { line: 'rgba(255, 255, 255, 0.82)', fill: 'rgba(255, 255, 255, 0.10)' }
+      : { line: 'rgba(255, 255, 255, 0.95)', fill: 'rgba(255, 255, 255, 0.12)' };
   }
 
   private _syncCharts(): void {
@@ -297,9 +299,7 @@ export class SimpleClimateCard extends LitElement {
       });
 
       (chart as any).$activityBands = graph.bands;
-      (chart as any).$activityStyle = colorClass === 'tank-graph'
-        ? { fill: 'rgba(255, 112, 67, 0.55)', edge: 'rgba(255, 204, 188, 0.75)' }
-        : { fill: 'rgba(230, 74, 25, 0.72)', edge: 'rgba(255, 224, 178, 0.85)' };
+      (chart as any).$activityStyle = { fill: 'rgba(255, 190, 92, 0.5)', edge: 'rgba(255, 222, 170, 0.6)' };
       chart.update('none');
       this._charts.set(key, chart);
       this._chartGraphs.set(key, graph);
@@ -340,15 +340,146 @@ export class SimpleClimateCard extends LitElement {
     return [];
   }
 
-  /** Area name of an entity, via its own area or its device's area. */
+  /** Area of an entity, via its own area or its device's area. */
+  private _resolveAreaId(entityId: string): string | undefined {
+    const entry = this.hass?.entities?.[entityId];
+    if (entry?.area_id) return entry.area_id;
+    return (entry?.device_id && this.hass?.devices?.[entry.device_id]?.area_id) || undefined;
+  }
+
   private _resolveAreaName(entityId: string): string | undefined {
-    const hass = this.hass as any;
-    const entry = hass?.entities?.[entityId];
-    let areaId: string | undefined = entry?.area_id ?? undefined;
-    if (!areaId && entry?.device_id) areaId = hass?.devices?.[entry.device_id]?.area_id ?? undefined;
-    if (!areaId) return undefined;
-    const name = hass?.areas?.[areaId]?.name;
+    const areaId = this._resolveAreaId(entityId);
+    const name = areaId ? this.hass?.areas?.[areaId]?.name : undefined;
     return typeof name === 'string' && name.length ? name : undefined;
+  }
+
+  private _isGerman(): boolean {
+    return String(this.hass?.language || '').toLowerCase().startsWith('de');
+  }
+
+  private _numericState(entityId?: string): number | undefined {
+    const value = entityId ? parseFloat(this.hass?.states?.[entityId]?.state ?? '') : NaN;
+    return Number.isFinite(value) ? value : undefined;
+  }
+
+  private _number(value: unknown, fallback: number): number {
+    const parsed = typeof value === 'number' ? value : parseFloat(String(value ?? ''));
+    return Number.isFinite(parsed) ? parsed : fallback;
+  }
+
+  private _renderStatus(level: Level | undefined, color: string | undefined, title: string, sub: string, tooltip = '') {
+    const dot = color ?? LEVEL_COLORS[level ?? 'neutral'];
+    return html`
+      <div class="status" title="${tooltip}">
+        <div class="status-main"><span class="dot" style="background: ${dot};"></span><span class="status-text">${title}</span></div>
+        <div class="status-sub">${sub}</div>
+      </div>
+    `;
+  }
+
+  /** Slim scale: highlighted target band plus a marker for the current value. */
+  private _renderScale(value: number | undefined, from: number, to: number, bandFrom: number, bandTo: number) {
+    const pct = (v: number) => Math.min(100, Math.max(0, ((v - from) / (to - from)) * 100));
+    const left = pct(bandFrom);
+    return html`
+      <div class="scale">
+        <div class="scale-band" style="left: ${left}%; width: ${Math.max(1.5, pct(bandTo) - left)}%;"></div>
+        ${value !== undefined ? html`<div class="scale-marker" style="left: ${pct(value)}%;"></div>` : html``}
+      </div>
+    `;
+  }
+
+  private _renderTemperatureStatus(relation: TemperatureRelation, stateObj: any) {
+    const de = this._isGerman();
+    const delta = relation.delta.toFixed(1);
+    const title = {
+      ok: de ? 'Im Ziel' : 'On target',
+      cold: de ? `${delta}° zu kalt` : `${delta}° too cold`,
+      warm: de ? `${delta}° zu warm` : `${delta}° too warm`,
+      off: de ? 'Heizung aus' : 'Off',
+      unknown: de ? 'Kein Messwert' : 'No reading',
+    }[relation.kind];
+
+    const action = String(stateObj.attributes.hvac_action || '').toLowerCase();
+    const actions: Record<string, [string, string]> = {
+      heating: ['Heizt', 'Heating'],
+      preheating: ['Heizt vor', 'Preheating'],
+      cooling: ['Kühlt', 'Cooling'],
+      drying: ['Entfeuchtet', 'Drying'],
+      fan: ['Lüfter läuft', 'Fan running'],
+      defrosting: ['Enteist', 'Defrosting'],
+      idle: ['Bereit', 'Idle'],
+    };
+    const label = actions[action];
+    const sub = relation.kind === 'off' || !label ? '' : label[de ? 0 : 1];
+    const color = relation.kind === 'cold' ? '#ffb765'
+      : relation.kind === 'warm' ? '#8cc8ff'
+        : relation.kind === 'ok' ? LEVEL_COLORS.good : undefined;
+    return this._renderStatus(undefined, color, title, sub);
+  }
+
+  private _renderVentilationStatus(humidity: number) {
+    const de = this._isGerman();
+    const configured = Array.isArray(this.config.ventilation_entities) ? this.config.ventilation_entities : [];
+    const humiditySensors = this._resolveMinMaxSources('humidity');
+
+    const flagged = configured
+      .filter((id) => this.hass.states[id]?.state === 'on')
+      .map((id) => {
+        const areaId = this._resolveAreaId(id);
+        const values = areaId
+          ? humiditySensors
+            .filter((sensor) => this._resolveAreaId(sensor) === areaId)
+            .map((sensor) => this._numericState(sensor))
+            .filter((value): value is number => value !== undefined)
+          : [];
+        const friendly = String(this.hass.states[id]?.attributes?.friendly_name || id);
+        return {
+          name: friendly.replace(/^Lüften\s+/i, ''),
+          humidity: values.length ? Math.max(...values) : undefined,
+        };
+      });
+
+    const { state, level } = ventilationState({
+      humidity,
+      flagged: flagged.map((room) => room.humidity),
+      low: this._number(this.config.humidity_low, 40),
+      high: this._number(this.config.humidity_high, 65),
+      critical: this._number(this.config.humidity_critical, 80),
+    });
+
+    const title = {
+      urgent: de ? 'Dringend lüften' : 'Ventilate now',
+      ventilate: de ? 'Lüften' : 'Ventilate',
+      humid: de ? 'Feucht' : 'Humid',
+      dry: de ? 'Trocken' : 'Dry',
+      ok: de ? 'Gut' : 'Good',
+    }[state];
+    const rooms = flagged.length === 1
+      ? flagged[0].name
+      : flagged.length ? `${flagged.length} ${de ? 'Räume' : 'rooms'}` : '';
+    return this._renderStatus(level, undefined, title, rooms, flagged.map((room) => room.name).join(', '));
+  }
+
+  private _renderAirQuality() {
+    const entityId = this.config.air_quality_entity;
+    if (!entityId) return html``;
+
+    const de = this._isGerman();
+    const score = this._numericState(entityId);
+    const level: Level = score === undefined ? 'neutral' : airQualityLevel(score);
+    const label = {
+      good: de ? 'Gut' : 'Good',
+      warn: de ? 'Mäßig' : 'Moderate',
+      bad: de ? 'Schlecht' : 'Poor',
+      neutral: de ? 'Kein Wert' : 'No value',
+    }[level];
+    return html`
+      <div class="air-quality" @click=${(ev: Event) => this._openEntityMoreInfo(entityId, ev)}>
+        <span class="dot" style="background: ${LEVEL_COLORS[level]};"></span>
+        <span class="status-text">LQI ${score === undefined ? '' : html`<b>${Math.round(score)}</b> · `}${label}</span>
+      </div>
+    `;
   }
 
   /**
@@ -479,122 +610,6 @@ export class SimpleClimateCard extends LitElement {
         <ha-icon icon="${displayIcon}" class="${iconClass}"></ha-icon>
       </div>
     `;
-  }
-
-  private _interpolateColor(c1: string, c2: string, factor: number): string {
-    const hex = (c: string) => {
-        const h = c.replace('#', '');
-        return parseInt(h, 16);
-    };
-    const r1 = (hex(c1) >> 16) & 255;
-    const g1 = (hex(c1) >> 8) & 255;
-    const b1 = (hex(c1)) & 255;
-    
-    const r2 = (hex(c2) >> 16) & 255;
-    const g2 = (hex(c2) >> 8) & 255;
-    const b2 = (hex(c2)) & 255;
-
-    const r = Math.round(r1 + (r2 - r1) * factor);
-    const g = Math.round(g1 + (g2 - g1) * factor);
-    const b = Math.round(b1 + (b2 - b1) * factor);
-    
-    return `rgb(${r}, ${g}, ${b})`;
-  }
-
-  private _getGradient(stateObj: any, currentTemp: number, targetLow: number, targetHigh: number): string {
-    const hvacAction = stateObj.attributes.hvac_action || stateObj.state;
-    // Common colors
-    const cGrey = '#607d8b';
-    const cDarkGrey = '#455a64';
-    const cOrange = '#ff9800';
-    const cOrangeDark = '#e65100'; // Darker orange for full heat depth
-    const cGreen = '#4caf50';
-    const cBlue = '#2196f3';
-    const cBlueDark = '#0d47a1';   // Darker blue for full cool depth
-    
-    // Safety check
-    if (isNaN(currentTemp)) return `linear-gradient(180deg, ${cGrey}, ${cDarkGrey})`;
-
-    // Difference required for full color intensity
-    const maxDelta = 3;
-
-    // heating, but below target temperature: bottom orange, top grey
-    if (hvacAction === 'heating') {
-      // If we only have single target, targetLow is the target
-      if (currentTemp < targetLow) {
-        const delta = targetLow - currentTemp;
-        const intensity = delta / maxDelta >= 1 ? 1 : delta / maxDelta;
-        
-        // INTERPOLATE TOP COLOR: Grey -> Orange
-        // Ensures no "Grey Bar" at the top when intensity is high (near 3deg).
-        // Modulate from Grey to Orange starting at 40% intensity to keep contrast for small deltas.
-        let topFactor = 0;
-        if (intensity > 0.4) {
-           topFactor = (intensity - 0.4) / 0.6; // 0..1
-        }
-        const topColor = this._interpolateColor(cGrey, cOrange, topFactor);
-        
-        // INTERPOLATE BOTTOM COLOR: Orange -> OrangeDark
-        // Adds depth at high intensity so it's not flat
-        const bottomColor = this._interpolateColor(cOrange, cOrangeDark, intensity);
-        
-        // HINT POSITION: Controls the "weight" of the gradient.
-        // Intensity 0 (0deg) -> 90% (Transition happens at bottom, mostly Top Color/Grey)
-        // Intensity 1 (3deg) -> 20% (Transition happens at top, mostly Bottom Color/Orange)
-        const hint = 90 - (intensity * 70); 
-
-        return `linear-gradient(180deg, ${topColor} 0%, ${hint}%, ${bottomColor} 100%)`;
-      }
-      
-      // heating, but already >= target OR in range
-      // Just a pleasant green-orange mix
-      return `linear-gradient(180deg, ${cGreen}, 80%, ${cOrange})`;
-    }
-
-    // cooling
-    if (hvacAction === 'cooling') {
-      // cooling, but over target temperature: top blue, bottom grey
-      if (currentTemp > targetHigh) {
-        const delta = currentTemp - targetHigh;
-        const intensity = delta / maxDelta >= 1 ? 1 : delta / maxDelta;
-
-        // INTERPOLATE TARGET BLUE: Blue -> BlueDark
-        // As intensity rises, the "Blue" end becomes darker for depth.
-        const targetBlue = this._interpolateColor(cBlue, cBlueDark, intensity);
-
-        // INTERPOLATE BOTTOM COLOR: Grey -> TargetBlue
-        // Ensures no "Grey Bar" at the bottom when intensity is high.
-        let botFactor = 0;
-        if (intensity > 0.4) {
-           botFactor = (intensity - 0.4) / 0.6;
-        }
-        const botColor = this._interpolateColor(cGrey, targetBlue, botFactor);
-
-        // HINT POSITION:
-        // Intensity 0 (0deg) -> 10% (Transition happens at top, mostly Bottom Color/Grey)
-        // Intensity 1 (3deg) -> 80% (Transition happens at bottom, mostly Top Color/Blue)
-        const hint = 10 + (intensity * 70);
-
-        return `linear-gradient(180deg, ${cBlue} 0%, ${hint}%, ${botColor} 100%)`;
-      }
-      
-      // cooling, and already <= target
-      return `linear-gradient(180deg, ${cBlue}, 20%, ${cGreen})`;
-    }
-
-    // idle
-    if (hvacAction === 'idle') {
-      // idle, and in optimal temperature range: greenish gradient
-      return `linear-gradient(180deg, ${cGreen} 0%, ${'#81c784'} 100%)`;
-    }
-
-    // off
-    if (stateObj.state === 'off') {
-        return `linear-gradient(180deg, ${cGrey} 0%, ${cDarkGrey} 100%)`;
-    }
-
-    // Fallback (maybe fan_only or dry) - Neutral
-    return `linear-gradient(180deg, ${cGrey} 0%, ${cDarkGrey} 100%)`;
   }
 
   private _getGraphCacheKey(source: GraphSource, activity?: ActivitySource): string {
@@ -841,7 +856,15 @@ export class SimpleClimateCard extends LitElement {
     const heatingGraphSource = showHeatingGraph ? this._resolveHeatingGraphSource(entityId) : undefined;
     const hotWaterGraphSource = showHotWaterGraph ? this._resolveHotWaterGraphSource(hotWaterEntityId) : undefined;
 
-    const gradient = this._getGradient(stateObj, currentTemp, targetLow, targetHigh);
+    const numericTemp = currentTemp === null || currentTemp === undefined ? undefined : Number(currentTemp);
+    const span = Math.max(0.5, this._number(this.config.temperature_span, 3));
+    const relation = temperatureRelation(
+      numericTemp,
+      targetLow,
+      targetHigh,
+      stateObj.state === 'off' || stateObj.state === 'unavailable',
+      span,
+    );
 
     // Labels
     const name = this.config.name || stateObj.attributes.friendly_name || 'Climate';
@@ -868,36 +891,51 @@ export class SimpleClimateCard extends LitElement {
 
     return html`
       <ha-card @click="${this._openMoreInfo}">
-        <div class="bg-layer" style="background: ${gradient};"></div>
+        <div class="bg-layer" style="background-color: ${surfaceColor(relation)};"></div>
         
         <div class="container">
           <div class="header">
            <div class="header-left">
              <div class="name">${name}</div>
            </div>
-             <div class="header-right">
-                <ha-icon icon="${icon}" class="main-icon"></ha-icon>
-                <div class="state-label">${stateLabel}</div>
+           <div class="header-right">
+             ${this._renderAirQuality()}
+             <div class="header-state">
+               <ha-icon icon="${icon}" class="main-icon"></ha-icon>
+               <div class="state-label">${stateLabel}</div>
              </div>
+           </div>
           </div>
 
           <div class="readings ${showHumidity ? 'with-humidity' : 'single'}">
-               <div class="temp-big value-temp">
-                 ${currentTemp !== undefined ? html`${currentTemp}<span class="unit">°</span>` : '--'}
-               </div>
-               <div class="range-slot slot-temp">${this._renderMinMax('temperature')}</div>
-               ${showHumidity
-                 ? html`
-                     <div class="reading-sep"></div>
-                     <div
-                       class="temp-big humidity-big value-hum"
-                       @click=${(ev: Event) => this._openEntityMoreInfo(humidityEntityId, ev)}
-                     >
-                       ${Math.round(currentHumidity as number)}<span class="unit">%</span>
-                     </div>
-                     <div class="range-slot slot-hum">${this._renderMinMax('humidity')}</div>
-                   `
-                 : html``}
+            <div class="reading-head value-temp">
+              <div class="temp-big">
+                ${currentTemp !== undefined ? html`${currentTemp}<span class="unit">°</span>` : '--'}
+              </div>
+              ${this._renderTemperatureStatus(relation, stateObj)}
+            </div>
+            <div class="scale-temp">
+              ${this._renderScale(numericTemp, targetLow - span, targetHigh + span, targetLow, targetHigh)}
+            </div>
+            <div class="range-slot slot-temp">${this._renderMinMax('temperature')}</div>
+            ${showHumidity
+              ? html`
+                  <div class="reading-sep"></div>
+                  <div
+                    class="reading-head value-hum"
+                    @click=${(ev: Event) => this._openEntityMoreInfo(humidityEntityId || entityId, ev)}
+                  >
+                    <div class="temp-big humidity-big">
+                      ${Math.round(currentHumidity as number)}<span class="unit">%</span>
+                    </div>
+                    ${this._renderVentilationStatus(currentHumidity as number)}
+                  </div>
+                  <div class="scale-hum">
+                    ${this._renderScale(currentHumidity, 0, 100, this._number(this.config.humidity_low, 40), this._number(this.config.humidity_high, 65))}
+                  </div>
+                  <div class="range-slot slot-hum">${this._renderMinMax('humidity')}</div>
+                `
+              : html``}
           </div>
 
           <div class="spacer"></div>
@@ -1037,7 +1075,14 @@ export class SimpleClimateCard extends LitElement {
         position: absolute;
         top: 0; left: 0; right: 0; bottom: 0;
         z-index: 0;
-        transition: background 0.5s ease;
+        transition: background-color 1s ease;
+      }
+      /* Constant shading for depth; only the flat colour below it carries meaning */
+      .bg-layer::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(180deg, rgba(0, 0, 0, 0.02), rgba(0, 0, 0, 0.26));
       }
       .container {
         position: relative;
@@ -1052,11 +1097,12 @@ export class SimpleClimateCard extends LitElement {
         overflow: hidden;
       }
       
+      /* Same two columns as the rows below */
       .header {
-        display: flex;
-        justify-content: space-between;
-        align-items: flex-start;
-        gap: clamp(8px, 2.5cqi, 20px);
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        align-items: center;
+        gap: 8px;
         flex: 0 0 auto;
         min-height: 0;
       }
@@ -1112,22 +1158,101 @@ export class SimpleClimateCard extends LitElement {
         column-gap: 3.5px;
       }
       .readings.with-humidity > .value-temp { grid-area: 1 / 1; }
-      .readings.with-humidity > .slot-temp  { grid-area: 2 / 1; }
+      .readings.with-humidity > .scale-temp { grid-area: 2 / 1; }
+      .readings.with-humidity > .slot-temp  { grid-area: 3 / 1; }
       .readings.with-humidity > .value-hum  { grid-area: 1 / 3; }
-      .readings.with-humidity > .slot-hum   { grid-area: 2 / 3; }
-      .readings.with-humidity > .reading-sep { grid-area: 1 / 2 / 3 / 3; }
+      .readings.with-humidity > .scale-hum  { grid-area: 2 / 3; }
+      .readings.with-humidity > .slot-hum   { grid-area: 3 / 3; }
+      .readings.with-humidity > .reading-sep { grid-area: 1 / 2 / 4 / 3; }
 
       /*
        * Breathing room around the rule. The right-hand inset matches .graph-tile's
        * 11px padding, so the humidity texts line up with the tank graph's labels.
        */
       .readings.with-humidity > .value-temp,
+      .readings.with-humidity > .scale-temp,
       .readings.with-humidity > .slot-temp {
         padding-right: 11px;
       }
       .readings.with-humidity > .value-hum,
-      .readings.with-humidity > .slot-hum {
+      .readings.with-humidity > .scale-hum,
+      .readings.with-humidity > .slot-hum,
+      .header-right {
         padding-left: 11px;
+      }
+
+      .reading-head {
+        display: flex;
+        align-items: flex-end;
+        gap: clamp(6px, 2cqi, 14px);
+        min-width: 0;
+      }
+      .value-hum {
+        cursor: pointer;
+      }
+      .status {
+        min-width: 0;
+        flex: 1 1 auto;
+        padding-bottom: 2px;
+        line-height: 1.2;
+        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+      }
+      .status-main,
+      .air-quality {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+        font-size: clamp(0.66rem, 2.5cqi, 0.95rem);
+        font-weight: 500;
+      }
+      .status-text {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .status-sub {
+        min-height: 1.2em;
+        padding-left: 15px;
+        font-size: clamp(0.6rem, 2.1cqi, 0.8rem);
+        opacity: 0.85;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .dot {
+        flex: 0 0 auto;
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.22);
+      }
+
+      .scale {
+        position: relative;
+        height: 4px;
+        margin-top: clamp(6px, 1.5cqi, 10px);
+        border-radius: 2px;
+        background: rgba(255, 255, 255, 0.2);
+      }
+      .scale-band {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        border-radius: 2px;
+        background: rgba(143, 227, 176, 0.8);
+      }
+      .scale-marker {
+        position: absolute;
+        top: 50%;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: #fff;
+        box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.3);
+        transform: translate(-50%, -50%);
+        transition: left 0.6s ease;
       }
 
       /* Vertical rule separating the temperature block from the humidity block */
@@ -1150,7 +1275,6 @@ export class SimpleClimateCard extends LitElement {
       .humidity-big {
         font-size: clamp(1.4rem, 7cqi, 2.8rem);
         opacity: 0.94;
-        cursor: pointer;
       }
       .humidity-big .unit {
         font-size: clamp(0.8rem, 3cqi, 1.5rem);
@@ -1184,7 +1308,7 @@ export class SimpleClimateCard extends LitElement {
         font-size: clamp(0.5rem, 1.8cqi, 0.68rem);
         text-transform: uppercase;
         letter-spacing: 0.3px;
-        opacity: 0.7;
+        opacity: 0.85;
       }
       .range-label .range-arrow {
         flex: 0 0 auto;
@@ -1204,19 +1328,24 @@ export class SimpleClimateCard extends LitElement {
         white-space: nowrap;
       }
 
-      /* Narrow cards: stack temperature and humidity, keep the chips readable */
-      @container (max-width: 320px) {
-        .readings {
-          grid-template-columns: minmax(0, 1fr);
-        }
-      }
-      
       .header-right {
-        text-align: right;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+      }
+      .air-quality {
+        cursor: pointer;
+        line-height: normal;
+        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+      }
+      .header-state {
         display: flex;
         flex-direction: column;
         align-items: flex-end;
-        flex: 0 0 auto;
+        margin-left: auto;
+        text-align: right;
       }
       .main-icon {
         --mdc-icon-size: clamp(22px, 7cqi, 36px);
@@ -1285,7 +1414,7 @@ export class SimpleClimateCard extends LitElement {
       .targets {
         display: flex;
         align-items: center;
-        background: rgba(0,0,0,0.2);
+        background: rgba(0,0,0,0.26);
         border-radius: 20px;
         padding: 8px clamp(10px, 3%, 14px);
         backdrop-filter: blur(4px);
@@ -1347,7 +1476,7 @@ export class SimpleClimateCard extends LitElement {
         animation: pulse-glow 1.5s ease-in-out infinite;
       }
       .bubble-icon.active-mode-icon.heating {
-        color: #ff9800;
+        color: #ffc27a;
         filter: drop-shadow(0 0 3px rgba(255, 152, 0, 0.6));
       }
       .bubble-icon.active-mode-icon.cooling {
@@ -1397,7 +1526,7 @@ export class SimpleClimateCard extends LitElement {
       }
       .graph-tile {
         cursor: pointer;
-        background: rgba(0, 0, 0, 0.2);
+        background: rgba(0, 0, 0, 0.26);
         border-radius: 12px;
         padding: 9px 11px;
         backdrop-filter: blur(4px);
@@ -1491,9 +1620,27 @@ export class SimpleClimateCard extends LitElement {
         text-align: center;
       }
 
-      @container (max-width: 280px) {
+      /* Narrow cards: everything in one column */
+      @container (max-width: 320px) {
+        .readings.with-humidity {
+          display: flex;
+          flex-direction: column;
+          align-items: stretch;
+        }
+        .readings.with-humidity > .reading-sep {
+          width: auto;
+          height: 1px;
+          margin: 10px 0 6px;
+          background: rgba(255, 255, 255, 0.22);
+        }
+        .readings.with-humidity > *,
+        .header-right {
+          padding-left: 0 !important;
+          padding-right: 0 !important;
+        }
+        .footer-metrics.two-cols,
         .graph-row.two-cols {
-          grid-template-columns: 1fr;
+          grid-template-columns: minmax(0, 1fr);
         }
       }
     `;
@@ -1544,7 +1691,13 @@ class SimpleClimateCardEditor extends LitElement {
         { name: "indoor_temperature_entity", label: "Indoor Temperature Aggregate (min_max / group helper)", selector: { entity: { domain: "sensor" } } },
         { name: "indoor_humidity_entity", label: "Indoor Humidity Aggregate (optional, default: Humidity Entity)", selector: { entity: { domain: "sensor" } } },
         { name: "temperature_sensors", label: "Temperature Sensors for Min / Max (optional explicit list)", selector: { entity: { domain: "sensor", multiple: true } } },
-        { name: "humidity_sensors", label: "Humidity Sensors for Min / Max (optional explicit list)", selector: { entity: { domain: "sensor", multiple: true } } }
+        { name: "humidity_sensors", label: "Humidity Sensors for Min / Max (optional explicit list)", selector: { entity: { domain: "sensor", multiple: true } } },
+        { name: "air_quality_entity", label: "Air Quality Score (0-100, higher is better)", selector: { entity: { domain: "sensor" } } },
+        { name: "ventilation_entities", label: "Ventilation Needed (one boolean per room)", selector: { entity: { domain: ["input_boolean", "binary_sensor"], multiple: true } } },
+        { name: "humidity_low", label: "Dry below % (default 40)", selector: { number: { min: 0, max: 100, mode: "box" } } },
+        { name: "humidity_high", label: "Humid above % (default 65)", selector: { number: { min: 0, max: 100, mode: "box" } } },
+        { name: "humidity_critical", label: "Flagged room urgent from % (default 80)", selector: { number: { min: 0, max: 100, mode: "box" } } },
+        { name: "temperature_span", label: "Full colour at ° outside target (default 3)", selector: { number: { min: 0.5, max: 10, step: 0.5, mode: "box" } } }
       ];
 
       return html`
