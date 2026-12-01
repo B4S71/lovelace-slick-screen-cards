@@ -381,14 +381,50 @@ export class SimpleClimateCard extends LitElement {
     `;
   }
 
-  /** Slim scale: highlighted target band plus a marker for the current value. */
-  private _renderScale(value: number | undefined, from: number, to: number, bandFrom: number, bandTo: number) {
+  /**
+   * Mean over the small room sensors: the state of the helper group when one is
+   * configured, otherwise computed from the resolved sensor list.
+   */
+  private _roomAverage(kind: 'temperature' | 'humidity'): number | undefined {
+    const explicit = kind === 'temperature' ? this.config.temperature_sensors : this.config.humidity_sensors;
+    const groupId = kind === 'temperature' ? this.config.indoor_temperature_entity : this.config.indoor_humidity_entity;
+    if (!Array.isArray(explicit) && groupId) {
+      const value = this._numericState(groupId);
+      if (value !== undefined) return value;
+    }
+    const values = this._resolveMinMaxSources(kind)
+      .map((id) => this._numericState(id))
+      .filter((value): value is number => value !== undefined);
+    return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : undefined;
+  }
+
+  /**
+   * Slim scale: highlighted target band, a dot for the room average and a thin
+   * tick for the big reading. Without an average the dot shows the reading.
+   */
+  private _renderScale(
+    reading: number | undefined,
+    average: number | undefined,
+    from: number,
+    to: number,
+    bandFrom: number,
+    bandTo: number,
+    format: (value: number) => string,
+    groupId?: string,
+  ) {
     const pct = (v: number) => Math.min(100, Math.max(0, ((v - from) / (to - from)) * 100));
     const left = pct(bandFrom);
+    const dot = average ?? reading;
     return html`
-      <div class="scale">
-        <div class="scale-band" style="left: ${left}%; width: ${Math.max(1.5, pct(bandTo) - left)}%;"></div>
-        ${value !== undefined ? html`<div class="scale-marker" style="left: ${pct(value)}%;"></div>` : html``}
+      <div class="scale-row" @click=${(ev: Event) => { if (groupId) this._openEntityMoreInfo(groupId, ev); }}>
+        <div class="scale">
+          <div class="scale-band" style="left: ${left}%; width: ${Math.max(1.5, pct(bandTo) - left)}%;"></div>
+          ${average !== undefined && reading !== undefined
+            ? html`<div class="scale-tick" style="left: ${pct(reading)}%;"></div>`
+            : html``}
+          ${dot !== undefined ? html`<div class="scale-marker" style="left: ${pct(dot)}%;"></div>` : html``}
+        </div>
+        ${average !== undefined ? html`<div class="scale-average">Ø ${format(average)}</div>` : html``}
       </div>
     `;
   }
@@ -951,7 +987,16 @@ export class SimpleClimateCard extends LitElement {
               ${this._renderTemperatureStatus(relation, stateObj)}
             </div>
             <div class="scale-temp">
-              ${this._renderScale(numericTemp, targetLow - span, targetHigh + span, targetLow, targetHigh)}
+              ${this._renderScale(
+                numericTemp,
+                this._roomAverage('temperature'),
+                targetLow - span,
+                targetHigh + span,
+                targetLow,
+                targetHigh,
+                (value) => `${value.toFixed(1)}°`,
+                this.config.indoor_temperature_entity,
+              )}
             </div>
             <div class="range-slot slot-temp">${this._renderMinMax('temperature')}</div>
             ${showHumidity
@@ -967,7 +1012,16 @@ export class SimpleClimateCard extends LitElement {
                     ${this._renderVentilationStatus(ventilation!)}
                   </div>
                   <div class="scale-hum">
-                    ${this._renderScale(currentHumidity, 0, 100, this._number(this.config.humidity_low, 40), this._number(this.config.humidity_high, 65))}
+                    ${this._renderScale(
+                      currentHumidity,
+                      this._roomAverage('humidity'),
+                      0,
+                      100,
+                      this._number(this.config.humidity_low, 40),
+                      this._number(this.config.humidity_high, 65),
+                      (value) => `${Math.round(value)}%`,
+                      this.config.indoor_humidity_entity,
+                    )}
                   </div>
                   <div class="range-slot slot-hum">${this._renderMinMax('humidity')}</div>
                 `
@@ -1294,10 +1348,37 @@ export class SimpleClimateCard extends LitElement {
         box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.22);
       }
 
+      .scale-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-top: clamp(4px, 1cqi, 7px);
+        cursor: pointer;
+      }
+      .scale-average {
+        flex: 0 0 auto;
+        min-width: 3.4em;
+        text-align: right;
+        font-size: clamp(0.66rem, 2.3cqi, 0.88rem);
+        font-weight: 500;
+        line-height: 1.1;
+        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+      }
+      .scale-tick {
+        position: absolute;
+        top: -4px;
+        bottom: -4px;
+        width: 2px;
+        border-radius: 1px;
+        background: rgba(255, 255, 255, 0.85);
+        box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25);
+        transform: translateX(-50%);
+        transition: left 0.6s ease;
+      }
       .scale {
         position: relative;
+        flex: 1 1 auto;
         height: 4px;
-        margin-top: clamp(6px, 1.5cqi, 10px);
         border-radius: 2px;
         background: rgba(255, 255, 255, 0.2);
       }
@@ -1753,11 +1834,11 @@ class SimpleClimateCardEditor extends LitElement {
         { name: "show_humidity", label: "Show Humidity next to Temperature (default on)", selector: { boolean: {} } },
         { name: "show_min_max", label: "Show House Min / Max Sub-Status (default on)", selector: { boolean: {} } },
         { name: "show_min_max_area", label: "Show Room Name in Min / Max (default on)", selector: { boolean: {} } },
-        { name: "indoor_temperature_entity", label: "Indoor Temperature Aggregate (min_max / group helper)", selector: { entity: { domain: "sensor" } } },
-        { name: "indoor_humidity_entity", label: "Indoor Humidity Aggregate (optional, default: Humidity Entity)", selector: { entity: { domain: "sensor" } } },
+        { name: "indoor_temperature_entity", label: "Room Temperature Group (average in the bar, members for min / max)", selector: { entity: { domain: "sensor" } } },
+        { name: "indoor_humidity_entity", label: "Room Humidity Group (average in the bar, members for min / max)", selector: { entity: { domain: "sensor" } } },
         { name: "temperature_sensors", label: "Temperature Sensors for Min / Max (optional explicit list)", selector: { entity: { domain: "sensor", multiple: true } } },
         { name: "humidity_sensors", label: "Humidity Sensors for Min / Max (optional explicit list)", selector: { entity: { domain: "sensor", multiple: true } } },
-        { name: "air_quality_entity", label: "Air Quality Score (0-100, higher is better)", selector: { entity: { domain: "sensor" } } },
+        { name: "air_quality_entity", label: "Air Quality Score or Group (0-100, higher is better)", selector: { entity: { domain: "sensor" } } },
         { name: "ventilation_entities", label: "Ventilation Needed (one boolean per room)", selector: { entity: { domain: ["input_boolean", "binary_sensor"], multiple: true } } },
         { name: "humidity_low", label: "Dry below % (default 40)", selector: { number: { min: 0, max: 100, mode: "box" } } },
         { name: "humidity_high", label: "Humid above % (default 65)", selector: { number: { min: 0, max: 100, mode: "box" } } },

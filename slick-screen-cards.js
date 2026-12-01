@@ -117,10 +117,14 @@ function ft(t){return t+.5|0}customElements.get("slick-squircle-clock-card")||cu
         <div class="status-main"><span class="dot" style="background: ${null!=e?e:wa[null!=t?t:"neutral"]};"></span><span class="status-text">${i}</span></div>
         <div class="status-sub">${s}</div>
       </div>
-    `}_renderScale(t,e,i,s,n){const o=t=>Math.min(100,Math.max(0,(t-e)/(i-e)*100)),a=o(s);return j`
-      <div class="scale">
-        <div class="scale-band" style="left: ${a}%; width: ${Math.max(1.5,o(n)-a)}%;"></div>
-        ${void 0!==t?j`<div class="scale-marker" style="left: ${o(t)}%;"></div>`:j``}
+    `}_roomAverage(t){const e="temperature"===t?this.config.temperature_sensors:this.config.humidity_sensors,i="temperature"===t?this.config.indoor_temperature_entity:this.config.indoor_humidity_entity;if(!Array.isArray(e)&&i){const t=this._numericState(i);if(void 0!==t)return t}const s=this._resolveMinMaxSources(t).map(t=>this._numericState(t)).filter(t=>void 0!==t);return s.length?s.reduce((t,e)=>t+e,0)/s.length:void 0}_renderScale(t,e,i,s,n,o,a,r){const l=t=>Math.min(100,Math.max(0,(t-i)/(s-i)*100)),c=l(n),h=null!=e?e:t;return j`
+      <div class="scale-row" @click=${t=>{r&&this._openEntityMoreInfo(r,t)}}>
+        <div class="scale">
+          <div class="scale-band" style="left: ${c}%; width: ${Math.max(1.5,l(o)-c)}%;"></div>
+          ${void 0!==e&&void 0!==t?j`<div class="scale-tick" style="left: ${l(t)}%;"></div>`:j``}
+          ${void 0!==h?j`<div class="scale-marker" style="left: ${l(h)}%;"></div>`:j``}
+        </div>
+        ${void 0!==e?j`<div class="scale-average">Ø ${a(e)}</div>`:j``}
       </div>
     `}_renderTemperatureStatus(t,e){const i=this._isGerman(),s=t.delta.toFixed(1),n={ok:i?"Im Ziel":"On target",cold:i?`${s}° zu kalt`:`${s}° too cold`,warm:i?`${s}° zu warm`:`${s}° too warm`,off:i?"Heizung aus":"Off",unknown:i?"Kein Messwert":"No reading"}[t.kind],o={heating:["Heizt","Heating"],preheating:["Heizt vor","Preheating"],cooling:["Kühlt","Cooling"],drying:["Entfeuchtet","Drying"],fan:["Lüfter läuft","Fan running"],defrosting:["Enteist","Defrosting"],idle:["Bereit","Idle"]}[String(e.attributes.hvac_action||"").toLowerCase()],a="off"!==t.kind&&o?o[i?0:1]:"",r="cold"===t.kind?"#ffb765":"warm"===t.kind?"#8cc8ff":"ok"===t.kind?wa.good:void 0;return this._renderStatus(void 0,r,n,a)}_evaluateVentilation(t){const e=Array.isArray(this.config.ventilation_entities)?this.config.ventilation_entities:[],i=this._resolveMinMaxSources("humidity"),s=e.filter(t=>{var e;return"on"===(null===(e=this.hass.states[t])||void 0===e?void 0:e.state)}).map(t=>{var e,s;const n=this._resolveAreaId(t),o=n?i.filter(t=>this._resolveAreaId(t)===n).map(t=>this._numericState(t)).filter(t=>void 0!==t):[];return{name:String((null===(s=null===(e=this.hass.states[t])||void 0===e?void 0:e.attributes)||void 0===s?void 0:s.friendly_name)||t).replace(/^Lüften\s+/i,""),humidity:o.length?Math.max(...o):void 0}}),n=function(t){const{humidity:e,flagged:i,low:s,high:n,critical:o}=t;return i.length?i.some(t=>void 0!==t&&t>=o)?{state:"urgent",level:"bad"}:{state:"ventilate",level:"warn"}:e>n?{state:"humid",level:"warn"}:e<s?{state:"dry",level:"warn"}:{state:"ok",level:"good"}}({humidity:t,flagged:s.map(t=>t.humidity),low:this._number(this.config.humidity_low,40),high:this._number(this.config.humidity_high,65),critical:this._number(this.config.humidity_critical,80)});return{...n,rooms:s.map(t=>t.name)}}_renderVentilationStatus(t){const e=this._isGerman(),{state:i,level:s,rooms:n}=t,o={urgent:e?"Dringend lüften":"Ventilate now",ventilate:e?"Lüften":"Ventilate",humid:e?"Feucht":"Humid",dry:e?"Trocken":"Dry",ok:e?"Gut":"Good"}[i],a=1===n.length?n[0]:n.length?`${n.length} ${e?"Räume":"rooms"}`:"";return this._renderStatus(s,void 0,o,a,n.join(", "))}_renderSurface(t,e,i,s=!1){const n="off"===e.state?void 0:function(t){const e=String(null!=t?t:"").toLowerCase();return"heating"===e||"preheating"===e?"heating":"cooling"===e?"cooling":void 0}(e.attributes.hvac_action),o=this._numericState(this.config.air_quality_entity),a=void 0===o?void 0:"warn"===(r=$a(o))?"#7d7a1c":"bad"===r?"#8f7400":void 0;var r;const l=(t,e)=>j`
       <div class="glow ${t} ${e?"on":""}" style="background-color: ${null!=e?e:"transparent"};"></div>
@@ -199,7 +203,7 @@ function ft(t){return t+.5|0}customElements.get("slick-squircle-clock-card")||cu
               ${this._renderTemperatureStatus(v,n)}
             </div>
             <div class="scale-temp">
-              ${this._renderScale(_,a-y,r+y,a,r)}
+              ${this._renderScale(_,this._roomAverage("temperature"),a-y,r+y,a,r,t=>`${t.toFixed(1)}°`,this.config.indoor_temperature_entity)}
             </div>
             <div class="range-slot slot-temp">${this._renderMinMax("temperature")}</div>
             ${d?j`
@@ -214,7 +218,7 @@ function ft(t){return t+.5|0}customElements.get("slick-squircle-clock-card")||cu
                     ${this._renderVentilationStatus(x)}
                   </div>
                   <div class="scale-hum">
-                    ${this._renderScale(c,0,100,this._number(this.config.humidity_low,40),this._number(this.config.humidity_high,65))}
+                    ${this._renderScale(c,this._roomAverage("humidity"),0,100,this._number(this.config.humidity_low,40),this._number(this.config.humidity_high,65),t=>`${Math.round(t)}%`,this.config.indoor_humidity_entity)}
                   </div>
                   <div class="range-slot slot-hum">${this._renderMinMax("humidity")}</div>
                 `:j``}
@@ -473,10 +477,37 @@ function ft(t){return t+.5|0}customElements.get("slick-squircle-clock-card")||cu
         box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.22);
       }
 
+      .scale-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-top: clamp(4px, 1cqi, 7px);
+        cursor: pointer;
+      }
+      .scale-average {
+        flex: 0 0 auto;
+        min-width: 3.4em;
+        text-align: right;
+        font-size: clamp(0.66rem, 2.3cqi, 0.88rem);
+        font-weight: 500;
+        line-height: 1.1;
+        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+      }
+      .scale-tick {
+        position: absolute;
+        top: -4px;
+        bottom: -4px;
+        width: 2px;
+        border-radius: 1px;
+        background: rgba(255, 255, 255, 0.85);
+        box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25);
+        transform: translateX(-50%);
+        transition: left 0.6s ease;
+      }
       .scale {
         position: relative;
+        flex: 1 1 auto;
         height: 4px;
-        margin-top: clamp(6px, 1.5cqi, 10px);
         border-radius: 2px;
         background: rgba(255, 255, 255, 0.2);
       }
@@ -891,7 +922,7 @@ function ft(t){return t+.5|0}customElements.get("slick-squircle-clock-card")||cu
         <ha-form
           .hass=${this.hass}
           .data=${this._config}
-          .schema=${[{name:"entity",label:"Entity",selector:{entity:{domain:"climate"}}},{name:"name",label:"Name",selector:{text:{}}},{name:"hot_water_entity",label:"Hot Water Entity",selector:{entity:{domain:"water_heater"}}},{name:"hot_water_active_entity",label:"Hot Water Active Entity",selector:{entity:{}}},{name:"show_heating_graph",label:"Show Heating 24h Graph",selector:{boolean:{}}},{name:"heating_graph_entity",label:"Heating Graph Entity (optional)",selector:{entity:{}}},{name:"show_hot_water_graph",label:"Show Hot Water 24h Graph",selector:{boolean:{}}},{name:"hot_water_graph_entity",label:"Hot Water Graph Entity (optional)",selector:{entity:{}}},{name:"show_activity_bands",label:"Shade Heating / Hot Water Periods in Graphs (default on)",selector:{boolean:{}}},{name:"heating_active_entity",label:"Heating Active Entity (optional, default: hvac_action)",selector:{entity:{}}},{name:"humidity_entity",label:"Humidity Entity (optional, default: climate current_humidity)",selector:{entity:{domain:"sensor"}}},{name:"show_humidity",label:"Show Humidity next to Temperature (default on)",selector:{boolean:{}}},{name:"show_min_max",label:"Show House Min / Max Sub-Status (default on)",selector:{boolean:{}}},{name:"show_min_max_area",label:"Show Room Name in Min / Max (default on)",selector:{boolean:{}}},{name:"indoor_temperature_entity",label:"Indoor Temperature Aggregate (min_max / group helper)",selector:{entity:{domain:"sensor"}}},{name:"indoor_humidity_entity",label:"Indoor Humidity Aggregate (optional, default: Humidity Entity)",selector:{entity:{domain:"sensor"}}},{name:"temperature_sensors",label:"Temperature Sensors for Min / Max (optional explicit list)",selector:{entity:{domain:"sensor",multiple:!0}}},{name:"humidity_sensors",label:"Humidity Sensors for Min / Max (optional explicit list)",selector:{entity:{domain:"sensor",multiple:!0}}},{name:"air_quality_entity",label:"Air Quality Score (0-100, higher is better)",selector:{entity:{domain:"sensor"}}},{name:"ventilation_entities",label:"Ventilation Needed (one boolean per room)",selector:{entity:{domain:["input_boolean","binary_sensor"],multiple:!0}}},{name:"humidity_low",label:"Dry below % (default 40)",selector:{number:{min:0,max:100,mode:"box"}}},{name:"humidity_high",label:"Humid above % (default 65)",selector:{number:{min:0,max:100,mode:"box"}}},{name:"humidity_critical",label:"Flagged room urgent from % (default 80)",selector:{number:{min:0,max:100,mode:"box"}}},{name:"temperature_span",label:"Full colour at ° outside target (default 3)",selector:{number:{min:.5,max:10,step:.5,mode:"box"}}}]}
+          .schema=${[{name:"entity",label:"Entity",selector:{entity:{domain:"climate"}}},{name:"name",label:"Name",selector:{text:{}}},{name:"hot_water_entity",label:"Hot Water Entity",selector:{entity:{domain:"water_heater"}}},{name:"hot_water_active_entity",label:"Hot Water Active Entity",selector:{entity:{}}},{name:"show_heating_graph",label:"Show Heating 24h Graph",selector:{boolean:{}}},{name:"heating_graph_entity",label:"Heating Graph Entity (optional)",selector:{entity:{}}},{name:"show_hot_water_graph",label:"Show Hot Water 24h Graph",selector:{boolean:{}}},{name:"hot_water_graph_entity",label:"Hot Water Graph Entity (optional)",selector:{entity:{}}},{name:"show_activity_bands",label:"Shade Heating / Hot Water Periods in Graphs (default on)",selector:{boolean:{}}},{name:"heating_active_entity",label:"Heating Active Entity (optional, default: hvac_action)",selector:{entity:{}}},{name:"humidity_entity",label:"Humidity Entity (optional, default: climate current_humidity)",selector:{entity:{domain:"sensor"}}},{name:"show_humidity",label:"Show Humidity next to Temperature (default on)",selector:{boolean:{}}},{name:"show_min_max",label:"Show House Min / Max Sub-Status (default on)",selector:{boolean:{}}},{name:"show_min_max_area",label:"Show Room Name in Min / Max (default on)",selector:{boolean:{}}},{name:"indoor_temperature_entity",label:"Room Temperature Group (average in the bar, members for min / max)",selector:{entity:{domain:"sensor"}}},{name:"indoor_humidity_entity",label:"Room Humidity Group (average in the bar, members for min / max)",selector:{entity:{domain:"sensor"}}},{name:"temperature_sensors",label:"Temperature Sensors for Min / Max (optional explicit list)",selector:{entity:{domain:"sensor",multiple:!0}}},{name:"humidity_sensors",label:"Humidity Sensors for Min / Max (optional explicit list)",selector:{entity:{domain:"sensor",multiple:!0}}},{name:"air_quality_entity",label:"Air Quality Score or Group (0-100, higher is better)",selector:{entity:{domain:"sensor"}}},{name:"ventilation_entities",label:"Ventilation Needed (one boolean per room)",selector:{entity:{domain:["input_boolean","binary_sensor"],multiple:!0}}},{name:"humidity_low",label:"Dry below % (default 40)",selector:{number:{min:0,max:100,mode:"box"}}},{name:"humidity_high",label:"Humid above % (default 65)",selector:{number:{min:0,max:100,mode:"box"}}},{name:"humidity_critical",label:"Flagged room urgent from % (default 80)",selector:{number:{min:0,max:100,mode:"box"}}},{name:"temperature_span",label:"Full colour at ° outside target (default 3)",selector:{number:{min:.5,max:10,step:.5,mode:"box"}}}]}
           .computeLabel=${t=>t.label}
           @value-changed=${this._valueChanged}
         ></ha-form>

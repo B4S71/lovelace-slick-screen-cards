@@ -50,7 +50,15 @@ export declare class SimpleClimateCard extends LitElement {
     private _numericState;
     private _number;
     private _renderStatus;
-    /** Slim scale: highlighted target band plus a marker for the current value. */
+    /**
+     * Mean over the small room sensors: the state of the helper group when one is
+     * configured, otherwise computed from the resolved sensor list.
+     */
+    private _roomAverage;
+    /**
+     * Slim scale: highlighted target band, a dot for the room average and a thin
+     * tick for the big reading. Without an average the dot shows the reading.
+     */
     private _renderScale;
     private _renderTemperatureStatus;
     private _evaluateVentilation;
