@@ -21,6 +21,7 @@ import type {
   HistoryState,
 } from './types';
 import { collectConfigEntityIds, hasRelevantChange } from './hass-utils';
+import { humidityAt } from './humidity';
 import {
   AIR_GLOW,
   airQualityGlow,
@@ -381,6 +382,36 @@ export class SimpleClimateCard extends LitElement {
     `;
   }
 
+  /** Temperature measured by the device that also measures this humidity. */
+  private _pairedTemperature(humidityId: string): number | undefined {
+    const deviceId = this.hass?.entities?.[humidityId]?.device_id;
+    if (!deviceId) return undefined;
+    const onDevice = (id: string) => this.hass.entities?.[id]?.device_id === deviceId;
+    const paired = this._resolveMinMaxSources('temperature').find(onDevice)
+      ?? Object.keys(this.hass.entities).find((id) => id.startsWith('sensor.') && onDevice(id)
+        && this.hass.states[id]?.attributes?.device_class === 'temperature');
+    if (!paired) return undefined;
+    this._entityIds.add(paired);
+    return this._numericState(paired);
+  }
+
+  /** Temperature the corrected humidities refer to: the big reading of the card. */
+  private _referenceTemperature(): number | undefined {
+    return this._numericState(this.config.sensors?.temp)
+      ?? this._number(this.hass?.states?.[this.config.entity]?.attributes?.current_temperature, NaN);
+  }
+
+  /** Humidity of one room sensor, converted to the reference temperature if enabled. */
+  private _roomHumidity(entityId: string): number | undefined {
+    this._entityIds.add(entityId);
+    const humidity = this._numericState(entityId);
+    if (humidity === undefined || this.config.humidity_temperature_correction !== true) return humidity;
+    const from = this._pairedTemperature(entityId);
+    const to = this._referenceTemperature();
+    if (from === undefined || to === undefined || !Number.isFinite(to)) return humidity;
+    return humidityAt(humidity, from, to);
+  }
+
   /**
    * Mean over the small room sensors: the state of the helper group when one is
    * configured, otherwise computed from the resolved sensor list.
@@ -388,12 +419,13 @@ export class SimpleClimateCard extends LitElement {
   private _roomAverage(kind: 'temperature' | 'humidity'): number | undefined {
     const explicit = kind === 'temperature' ? this.config.temperature_sensors : this.config.humidity_sensors;
     const groupId = kind === 'temperature' ? this.config.indoor_temperature_entity : this.config.indoor_humidity_entity;
-    if (!Array.isArray(explicit) && groupId) {
+    const corrected = kind === 'humidity' && this.config.humidity_temperature_correction === true;
+    if (!corrected && !Array.isArray(explicit) && groupId) {
       const value = this._numericState(groupId);
       if (value !== undefined) return value;
     }
     const values = this._resolveMinMaxSources(kind)
-      .map((id) => this._numericState(id))
+      .map((id) => (kind === 'humidity' ? this._roomHumidity(id) : this._numericState(id)))
       .filter((value): value is number => value !== undefined);
     return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : undefined;
   }
@@ -462,28 +494,32 @@ export class SimpleClimateCard extends LitElement {
     const configured = Array.isArray(this.config.ventilation_entities) ? this.config.ventilation_entities : [];
     const humiditySensors = this._resolveMinMaxSources('humidity');
 
+    const high = this._number(this.config.humidity_high, 65);
+    const corrected = this.config.humidity_temperature_correction === true;
+
     const flagged = configured
       .filter((id) => this.hass.states[id]?.state === 'on')
       .map((id) => {
         const areaId = this._resolveAreaId(id);
-        const values = areaId
-          ? humiditySensors
-            .filter((sensor) => this._resolveAreaId(sensor) === areaId)
-            .map((sensor) => this._numericState(sensor))
-            .filter((value): value is number => value !== undefined)
-          : [];
         const friendly = String(this.hass.states[id]?.attributes?.friendly_name || id);
-        return {
-          name: friendly.replace(/^Lüften\s+/i, ''),
-          humidity: values.length ? Math.max(...values) : undefined,
-        };
-      });
+        const name = friendly.replace(/^Lüften\s+/i, '');
+        const inArea = areaId ? humiditySensors.filter((sensor) => this._resolveAreaId(sensor) === areaId) : [];
+        // Areas can hold several rooms: prefer the sensor that carries the room name
+        const named = inArea.filter((sensor) => String(this.hass.states[sensor]?.attributes?.friendly_name || '')
+          .toLowerCase().includes(name.toLowerCase()));
+        const values = (named.length ? named : inArea)
+          .map((sensor) => this._roomHumidity(sensor))
+          .filter((value): value is number => value !== undefined);
+        return { name, humidity: values.length ? Math.max(...values) : undefined };
+      })
+      // The booleans are set from raw readings; drop rooms that are fine once corrected
+      .filter((room) => !corrected || room.humidity === undefined || room.humidity > high);
 
     const result = ventilationState({
       humidity,
       flagged: flagged.map((room) => room.humidity),
       low: this._number(this.config.humidity_low, 40),
-      high: this._number(this.config.humidity_high, 65),
+      high,
       critical: this._number(this.config.humidity_critical, 80),
     });
     return { ...result, rooms: flagged.map((room) => room.name) };
@@ -1843,6 +1879,7 @@ class SimpleClimateCardEditor extends LitElement {
         { name: "humidity_low", label: "Dry below % (default 40)", selector: { number: { min: 0, max: 100, mode: "box" } } },
         { name: "humidity_high", label: "Humid above % (default 65)", selector: { number: { min: 0, max: 100, mode: "box" } } },
         { name: "humidity_critical", label: "Flagged room urgent from % (default 80)", selector: { number: { min: 0, max: 100, mode: "box" } } },
+        { name: "humidity_temperature_correction", label: "Convert room humidity to the climate temperature (average and ventilation)", selector: { boolean: {} } },
         { name: "temperature_span", label: "Full colour at ° outside target (default 3)", selector: { number: { min: 0.5, max: 10, step: 0.5, mode: "box" } } }
       ];
 

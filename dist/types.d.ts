@@ -158,6 +158,12 @@ export interface SimpleClimateCardConfig extends LovelaceCardConfig {
     humidity_high?: number;
     /** A flagged room at or above this is urgent (default: 80) */
     humidity_critical?: number;
+    /**
+     * Convert each room humidity from its sensor's own temperature to the climate
+     * temperature before averaging and before rating the rooms (default: false).
+     * The temperature sensor is found on the same device.
+     */
+    humidity_temperature_correction?: boolean;
 }
 export interface EnergyFlowCardConfig extends LovelaceCardConfig {
     type: 'custom:slick-energy-flow-card';
