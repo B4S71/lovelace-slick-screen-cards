@@ -22,7 +22,7 @@ import type {
 } from './types';
 import { collectConfigEntityIds, hasRelevantChange } from './hass-utils';
 import {
-  AIR_SURFACE,
+  AIR_GLOW,
   airQualityGlow,
   airQualityLevel,
   GLOW,
@@ -925,7 +925,7 @@ export class SimpleClimateCard extends LitElement {
         ${this._renderSurface(
           relation,
           stateObj,
-          ventilation ? AIR_SURFACE[ventilation.state] : undefined,
+          ventilation ? AIR_GLOW[ventilation.state] : undefined,
           this._isHotWaterActive(hotWaterStateObj),
         )}
 
@@ -1123,20 +1123,20 @@ export class SimpleClimateCard extends LitElement {
         opacity: 1;
       }
       .glow-air {
-        -webkit-mask-image: linear-gradient(100deg, transparent 28%, #000 72%);
-        mask-image: linear-gradient(100deg, transparent 28%, #000 72%);
+        -webkit-mask-image: radial-gradient(24% 34% at 100% 38%, #000 10%, transparent 100%);
+        mask-image: radial-gradient(24% 34% at 100% 38%, #000 10%, transparent 100%);
       }
       .glow-quality {
-        -webkit-mask-image: radial-gradient(44% 42% at 80% 0%, #000 12%, transparent 100%);
-        mask-image: radial-gradient(44% 42% at 80% 0%, #000 12%, transparent 100%);
+        -webkit-mask-image: radial-gradient(30% 28% at 68% 0%, #000 10%, transparent 100%);
+        mask-image: radial-gradient(30% 28% at 68% 0%, #000 10%, transparent 100%);
       }
       .glow-heating {
-        -webkit-mask-image: radial-gradient(60% 74% at 8% 100%, #000 22%, transparent 100%);
-        mask-image: radial-gradient(60% 74% at 8% 100%, #000 22%, transparent 100%);
+        -webkit-mask-image: radial-gradient(82% 76% at 12% 100%, #000 20%, transparent 100%);
+        mask-image: radial-gradient(82% 76% at 12% 100%, #000 20%, transparent 100%);
       }
       .glow-cooling {
-        -webkit-mask-image: radial-gradient(60% 74% at 8% 0%, #000 22%, transparent 100%);
-        mask-image: radial-gradient(60% 74% at 8% 0%, #000 22%, transparent 100%);
+        -webkit-mask-image: radial-gradient(82% 76% at 12% 0%, #000 20%, transparent 100%);
+        mask-image: radial-gradient(82% 76% at 12% 0%, #000 20%, transparent 100%);
       }
       .glow-tank {
         -webkit-mask-image: radial-gradient(46% 62% at 92% 100%, #000 16%, transparent 100%);

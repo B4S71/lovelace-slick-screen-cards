@@ -4,8 +4,10 @@
  *
  * The surface is a stack of gradients. Every topic owns a place and a hue, so
  * several facts can be read at once without competing for one colour:
- *  - left         room temperature vs. target (green / amber-brown cold / blue warm)
- *  - right        air: teal ok, violet ventilate, magenta urgent, sand dry
+ *  - whole card   room climate: temperature vs. target (green / amber-brown cold /
+ *                 blue warm / slate off) - the dominant message
+ *  - right edge   small glow beside the humidity when the air needs attention:
+ *                 violet ventilate, magenta urgent, indigo humid, sand dry
  *  - bottom left  orange glow while heating
  *  - top left     cyan glow while cooling
  *  - bottom right orange glow while hot water is being prepared
@@ -41,8 +43,8 @@ export declare function ventilationState(input: VentilationInput): {
     state: VentilationState;
     level: Level;
 };
-/** Right half of the surface */
-export declare const AIR_SURFACE: Record<VentilationState, string>;
+/** Small glow at the right edge beside the humidity, none while the air is fine */
+export declare const AIR_GLOW: Record<VentilationState, string | undefined>;
 export declare const GLOW: {
     heating: string;
     cooling: string;
