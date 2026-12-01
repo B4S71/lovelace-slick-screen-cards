@@ -53,7 +53,13 @@ export declare class SimpleClimateCard extends LitElement {
     /** Slim scale: highlighted target band plus a marker for the current value. */
     private _renderScale;
     private _renderTemperatureStatus;
+    private _evaluateVentilation;
     private _renderVentilationStatus;
+    /**
+     * Stacked gradients, see climate-colors.ts. Each layer is a flat colour behind
+     * a fixed mask, so colour and opacity fade smoothly and nothing animates idle.
+     */
+    private _renderSurface;
     private _renderAirQuality;
     /**
      * Lowest and highest reading across the given sensors. Unavailable / unknown /

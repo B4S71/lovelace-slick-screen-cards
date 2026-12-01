@@ -2,11 +2,15 @@
  * Colour and status rules of the climate card, kept free of DOM and hass so
  * they can be tested on their own.
  *
- * One meaning per colour:
- *  - card surface  = room temperature relative to the target band, nothing else
- *                    (green in band, amber/red too cold, blue too warm, slate off)
- *  - status dots   = traffic light for humidity / ventilation and air quality
- * Whether the system is currently running is shown by icon and text only.
+ * The surface is a stack of gradients. Every topic owns a place and a hue, so
+ * several facts can be read at once without competing for one colour:
+ *  - left         room temperature vs. target (green / amber-brown cold / blue warm)
+ *  - right        air: teal ok, violet ventilate, magenta urgent, sand dry
+ *  - bottom left  orange glow while heating
+ *  - top left     cyan glow while cooling
+ *  - bottom right orange glow while hot water is being prepared
+ *  - top right    yellow glow when the air quality score is not good
+ * Dots next to the texts show severity (traffic light).
  */
 
 export type Level = 'good' | 'warn' | 'bad' | 'neutral';
@@ -26,8 +30,8 @@ const SINGLE_TARGET_TOLERANCE = 0.3;
 const SURFACE_OK = '#2f6f5e';
 const SURFACE_OFF = '#465660';
 type Stop = [number, string];
-const COLD_STOPS: Stop[] = [[0, SURFACE_OK], [0.17, '#8f5f1b'], [1, '#a63a1c']];
-const WARM_STOPS: Stop[] = [[0, SURFACE_OK], [0.17, '#2a6a8c'], [1, '#1f4b96']];
+const COLD_STOPS: Stop[] = [[0, SURFACE_OK], [0.17, '#80591f'], [1, '#7d2f20']];
+const WARM_STOPS: Stop[] = [[0, SURFACE_OK], [0.17, '#285f80'], [1, '#1d3f80']];
 
 export const LEVEL_COLORS: Record<Level, string> = {
   good: '#8fe3b0',
@@ -115,4 +119,34 @@ export function ventilationState(input: VentilationInput): { state: VentilationS
   if (humidity > high) return { state: 'humid', level: 'warn' };
   if (humidity < low) return { state: 'dry', level: 'warn' };
   return { state: 'ok', level: 'good' };
+}
+
+/** Right half of the surface */
+export const AIR_SURFACE: Record<VentilationState, string> = {
+  ok: '#2b6b66',
+  dry: '#6f6136',
+  humid: '#574f85',
+  ventilate: '#5f4a94',
+  urgent: '#8a2f7d',
+};
+
+export const GLOW = {
+  heating: '#d4571a',
+  cooling: '#2283b8',
+};
+
+/** Glow behind the air quality label, none while the score is good */
+export function airQualityGlow(level: Level): string | undefined {
+  if (level === 'warn') return '#7d7a1c';
+  if (level === 'bad') return '#8f7400';
+  return undefined;
+}
+
+export type Activity = 'heating' | 'cooling' | undefined;
+
+export function hvacActivity(action: unknown): Activity {
+  const value = String(action ?? '').toLowerCase();
+  if (value === 'heating' || value === 'preheating') return 'heating';
+  if (value === 'cooling') return 'cooling';
+  return undefined;
 }

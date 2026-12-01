@@ -22,7 +22,11 @@ import type {
 } from './types';
 import { collectConfigEntityIds, hasRelevantChange } from './hass-utils';
 import {
+  AIR_SURFACE,
+  airQualityGlow,
   airQualityLevel,
+  GLOW,
+  hvacActivity,
   LEVEL_COLORS,
   surfaceColor,
   temperatureRelation,
@@ -418,8 +422,7 @@ export class SimpleClimateCard extends LitElement {
     return this._renderStatus(undefined, color, title, sub);
   }
 
-  private _renderVentilationStatus(humidity: number) {
-    const de = this._isGerman();
+  private _evaluateVentilation(humidity: number) {
     const configured = Array.isArray(this.config.ventilation_entities) ? this.config.ventilation_entities : [];
     const humiditySensors = this._resolveMinMaxSources('humidity');
 
@@ -440,14 +443,19 @@ export class SimpleClimateCard extends LitElement {
         };
       });
 
-    const { state, level } = ventilationState({
+    const result = ventilationState({
       humidity,
       flagged: flagged.map((room) => room.humidity),
       low: this._number(this.config.humidity_low, 40),
       high: this._number(this.config.humidity_high, 65),
       critical: this._number(this.config.humidity_critical, 80),
     });
+    return { ...result, rooms: flagged.map((room) => room.name) };
+  }
 
+  private _renderVentilationStatus(ventilation: ReturnType<SimpleClimateCard['_evaluateVentilation']>) {
+    const de = this._isGerman();
+    const { state, level, rooms: names } = ventilation;
     const title = {
       urgent: de ? 'Dringend lüften' : 'Ventilate now',
       ventilate: de ? 'Lüften' : 'Ventilate',
@@ -455,10 +463,32 @@ export class SimpleClimateCard extends LitElement {
       dry: de ? 'Trocken' : 'Dry',
       ok: de ? 'Gut' : 'Good',
     }[state];
-    const rooms = flagged.length === 1
-      ? flagged[0].name
-      : flagged.length ? `${flagged.length} ${de ? 'Räume' : 'rooms'}` : '';
-    return this._renderStatus(level, undefined, title, rooms, flagged.map((room) => room.name).join(', '));
+    const rooms = names.length === 1
+      ? names[0]
+      : names.length ? `${names.length} ${de ? 'Räume' : 'rooms'}` : '';
+    return this._renderStatus(level, undefined, title, rooms, names.join(', '));
+  }
+
+  /**
+   * Stacked gradients, see climate-colors.ts. Each layer is a flat colour behind
+   * a fixed mask, so colour and opacity fade smoothly and nothing animates idle.
+   */
+  private _renderSurface(relation: TemperatureRelation, stateObj: any, air?: string, hotWaterActive = false) {
+    const activity = stateObj.state === 'off' ? undefined : hvacActivity(stateObj.attributes.hvac_action);
+    const score = this._numericState(this.config.air_quality_entity);
+    const quality = score === undefined ? undefined : airQualityGlow(airQualityLevel(score));
+    const layer = (name: string, color: string | undefined) => html`
+      <div class="glow ${name} ${color ? 'on' : ''}" style="background-color: ${color ?? 'transparent'};"></div>
+    `;
+    return html`
+      <div class="bg-layer" style="background-color: ${surfaceColor(relation)};">
+        ${layer('glow-air', air)}
+        ${layer('glow-quality', quality)}
+        ${layer('glow-heating', activity === 'heating' ? GLOW.heating : undefined)}
+        ${layer('glow-cooling', activity === 'cooling' ? GLOW.cooling : undefined)}
+        ${layer('glow-tank', hotWaterActive ? GLOW.heating : undefined)}
+      </div>
+    `;
   }
 
   private _renderAirQuality() {
@@ -865,6 +895,7 @@ export class SimpleClimateCard extends LitElement {
       stateObj.state === 'off' || stateObj.state === 'unavailable',
       span,
     );
+    const ventilation = showHumidity ? this._evaluateVentilation(currentHumidity as number) : undefined;
 
     // Labels
     const name = this.config.name || stateObj.attributes.friendly_name || 'Climate';
@@ -891,8 +922,13 @@ export class SimpleClimateCard extends LitElement {
 
     return html`
       <ha-card @click="${this._openMoreInfo}">
-        <div class="bg-layer" style="background-color: ${surfaceColor(relation)};"></div>
-        
+        ${this._renderSurface(
+          relation,
+          stateObj,
+          ventilation ? AIR_SURFACE[ventilation.state] : undefined,
+          this._isHotWaterActive(hotWaterStateObj),
+        )}
+
         <div class="container">
           <div class="header">
            <div class="header-left">
@@ -928,7 +964,7 @@ export class SimpleClimateCard extends LitElement {
                     <div class="temp-big humidity-big">
                       ${Math.round(currentHumidity as number)}<span class="unit">%</span>
                     </div>
-                    ${this._renderVentilationStatus(currentHumidity as number)}
+                    ${this._renderVentilationStatus(ventilation!)}
                   </div>
                   <div class="scale-hum">
                     ${this._renderScale(currentHumidity, 0, 100, this._number(this.config.humidity_low, 40), this._number(this.config.humidity_high, 65))}
@@ -1077,12 +1113,41 @@ export class SimpleClimateCard extends LitElement {
         z-index: 0;
         transition: background-color 1s ease;
       }
-      /* Constant shading for depth; only the flat colour below it carries meaning */
+      .glow {
+        position: absolute;
+        inset: 0;
+        opacity: 0;
+        transition: background-color 1s ease, opacity 1s ease;
+      }
+      .glow.on {
+        opacity: 1;
+      }
+      .glow-air {
+        -webkit-mask-image: linear-gradient(100deg, transparent 28%, #000 72%);
+        mask-image: linear-gradient(100deg, transparent 28%, #000 72%);
+      }
+      .glow-quality {
+        -webkit-mask-image: radial-gradient(44% 42% at 80% 0%, #000 12%, transparent 100%);
+        mask-image: radial-gradient(44% 42% at 80% 0%, #000 12%, transparent 100%);
+      }
+      .glow-heating {
+        -webkit-mask-image: radial-gradient(60% 74% at 8% 100%, #000 22%, transparent 100%);
+        mask-image: radial-gradient(60% 74% at 8% 100%, #000 22%, transparent 100%);
+      }
+      .glow-cooling {
+        -webkit-mask-image: radial-gradient(60% 74% at 8% 0%, #000 22%, transparent 100%);
+        mask-image: radial-gradient(60% 74% at 8% 0%, #000 22%, transparent 100%);
+      }
+      .glow-tank {
+        -webkit-mask-image: radial-gradient(46% 62% at 92% 100%, #000 16%, transparent 100%);
+        mask-image: radial-gradient(46% 62% at 92% 100%, #000 16%, transparent 100%);
+      }
+      /* Constant shading for depth */
       .bg-layer::after {
         content: '';
         position: absolute;
         inset: 0;
-        background: linear-gradient(180deg, rgba(0, 0, 0, 0.02), rgba(0, 0, 0, 0.26));
+        background: linear-gradient(180deg, rgba(0, 0, 0, 0.04), rgba(0, 0, 0, 0.16));
       }
       .container {
         position: relative;

@@ -2,11 +2,15 @@
  * Colour and status rules of the climate card, kept free of DOM and hass so
  * they can be tested on their own.
  *
- * One meaning per colour:
- *  - card surface  = room temperature relative to the target band, nothing else
- *                    (green in band, amber/red too cold, blue too warm, slate off)
- *  - status dots   = traffic light for humidity / ventilation and air quality
- * Whether the system is currently running is shown by icon and text only.
+ * The surface is a stack of gradients. Every topic owns a place and a hue, so
+ * several facts can be read at once without competing for one colour:
+ *  - left         room temperature vs. target (green / amber-brown cold / blue warm)
+ *  - right        air: teal ok, violet ventilate, magenta urgent, sand dry
+ *  - bottom left  orange glow while heating
+ *  - top left     cyan glow while cooling
+ *  - bottom right orange glow while hot water is being prepared
+ *  - top right    yellow glow when the air quality score is not good
+ * Dots next to the texts show severity (traffic light).
  */
 export type Level = 'good' | 'warn' | 'bad' | 'neutral';
 export type RelationKind = 'ok' | 'cold' | 'warm' | 'off' | 'unknown';
@@ -37,4 +41,14 @@ export declare function ventilationState(input: VentilationInput): {
     state: VentilationState;
     level: Level;
 };
+/** Right half of the surface */
+export declare const AIR_SURFACE: Record<VentilationState, string>;
+export declare const GLOW: {
+    heating: string;
+    cooling: string;
+};
+/** Glow behind the air quality label, none while the score is good */
+export declare function airQualityGlow(level: Level): string | undefined;
+export type Activity = 'heating' | 'cooling' | undefined;
+export declare function hvacActivity(action: unknown): Activity;
 //# sourceMappingURL=climate-colors.d.ts.map
