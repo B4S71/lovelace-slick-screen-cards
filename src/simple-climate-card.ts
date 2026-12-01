@@ -382,17 +382,16 @@ export class SimpleClimateCard extends LitElement {
     `;
   }
 
-  /** Temperature measured by the device that also measures this humidity. */
-  private _pairedTemperature(humidityId: string): number | undefined {
+  /** Temperature sensor on the device that also measures this humidity. */
+  private _pairedTemperature(humidityId: string): string | undefined {
     const deviceId = this.hass?.entities?.[humidityId]?.device_id;
     if (!deviceId) return undefined;
     const onDevice = (id: string) => this.hass.entities?.[id]?.device_id === deviceId;
     const paired = this._resolveMinMaxSources('temperature').find(onDevice)
       ?? Object.keys(this.hass.entities).find((id) => id.startsWith('sensor.') && onDevice(id)
         && this.hass.states[id]?.attributes?.device_class === 'temperature');
-    if (!paired) return undefined;
-    this._entityIds.add(paired);
-    return this._numericState(paired);
+    if (paired) this._entityIds.add(paired);
+    return paired;
   }
 
   /** Temperature the corrected humidities refer to: the big reading of the card. */
@@ -406,10 +405,13 @@ export class SimpleClimateCard extends LitElement {
     this._entityIds.add(entityId);
     const humidity = this._numericState(entityId);
     if (humidity === undefined || this.config.humidity_temperature_correction !== true) return humidity;
-    const from = this._pairedTemperature(entityId);
     const to = this._referenceTemperature();
-    if (from === undefined || to === undefined || !Number.isFinite(to)) return humidity;
-    return humidityAt(humidity, from, to);
+    if (to === undefined || !Number.isFinite(to)) return humidity;
+    const paired = this._pairedTemperature(entityId);
+    if (!paired) return humidity;
+    // Temporarily without temperature: leave it out rather than mix raw and corrected values
+    const from = this._numericState(paired);
+    return from === undefined ? undefined : humidityAt(humidity, from, to);
   }
 
   /**
@@ -589,18 +591,17 @@ export class SimpleClimateCard extends LitElement {
    * non-numeric states are skipped. Every inspected sensor is registered for
    * change detection so the sub-status stays live.
    */
-  private _collectExtremes(entityIds: string[]): { min?: Extreme; max?: Extreme } {
+  private _collectExtremes(
+    entityIds: string[],
+    read: (entityId: string) => number | undefined,
+  ): { min?: Extreme; max?: Extreme } {
     let min: Extreme | undefined;
     let max: Extreme | undefined;
 
     for (const entityId of entityIds) {
       this._entityIds.add(entityId);
-      const stateObj = this.hass?.states?.[entityId];
-      if (!stateObj) continue;
-      const raw = stateObj.state;
-      if (raw === 'unavailable' || raw === 'unknown' || raw === '' || raw === undefined) continue;
-      const value = parseFloat(String(raw));
-      if (!Number.isFinite(value)) continue;
+      const value = read(entityId);
+      if (value === undefined) continue;
 
       const reading: Extreme = { value, entityId, area: this._resolveAreaName(entityId) };
       if (!min || value < min.value) min = reading;
@@ -616,7 +617,10 @@ export class SimpleClimateCard extends LitElement {
     const sources = this._resolveMinMaxSources(kind);
     if (!sources.length) return html``;
 
-    const { min, max } = this._collectExtremes(sources);
+    const { min, max } = this._collectExtremes(
+      sources,
+      (id) => (kind === 'humidity' ? this._roomHumidity(id) : this._numericState(id)),
+    );
     if (!min || !max) return html``;
 
     const showArea = this.config.show_min_max_area !== false;

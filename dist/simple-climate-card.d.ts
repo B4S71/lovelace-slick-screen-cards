@@ -50,7 +50,7 @@ export declare class SimpleClimateCard extends LitElement {
     private _numericState;
     private _number;
     private _renderStatus;
-    /** Temperature measured by the device that also measures this humidity. */
+    /** Temperature sensor on the device that also measures this humidity. */
     private _pairedTemperature;
     /** Temperature the corrected humidities refer to: the big reading of the card. */
     private _referenceTemperature;
