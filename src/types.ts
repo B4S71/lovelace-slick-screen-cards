@@ -93,7 +93,12 @@ export interface MiniWeatherCardConfig extends LovelaceCardConfig {
   title?: string;
   mode?: 'daily' | 'hourly';
   temp_sensor?: string;
+  humidity_sensor?: string;
+  wind_sensor?: string;
   sun_entity?: string;
+  show_forecast?: boolean;
+  show_details?: boolean;
+  forecast_rows?: number;
 }
 
 export interface ForecastData {
@@ -103,6 +108,10 @@ export interface ForecastData {
   temp_max?: number;
   templow?: number;
   temp_min?: number;
+  precipitation?: number;
+  precipitation_probability?: number;
+  wind_speed?: number;
+  humidity?: number;
 }
 
 // Squircle Clock Card Types
@@ -110,8 +119,15 @@ export interface SquircleClockCardConfig extends LovelaceCardConfig {
   type: 'custom:slick-squircle-clock-card';
   display_mode?: 'analog' | 'digital';
   font_style?: 'standard' | 'thin' | 'retro';
+  surface_style?: 'slick' | 'theme';
+  time_format?: '24h' | '12h';
+  show_seconds?: boolean;
+  show_date?: boolean;
+  show_ticks?: boolean;
+  smooth_seconds?: boolean;
   timezone?: string;
   timezone_entity?: string;
+  sun_entity?: string;
 }
 
 // Simple Climate Card Types

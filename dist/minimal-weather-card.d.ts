@@ -1,32 +1,24 @@
 /**
  * Mini Weather Card
- * @version 0.2.0
+ * @version 0.3.0
  */
-import { LitElement } from 'lit';
-import type { HomeAssistant, MiniWeatherCardConfig, ForecastData } from './types';
-interface Gradients {
-    bright: string;
-    dark: string;
-}
+import { LitElement, type PropertyValues } from 'lit';
+import type { HomeAssistant, MiniWeatherCardConfig } from './types';
 export declare class MiniWeatherCard extends LitElement {
     hass: HomeAssistant;
     config: MiniWeatherCardConfig;
-    _forecast: ForecastData[] | null;
-    _cardHeight: number;
-    _cardWidth: number;
-    _resizeObserver: ResizeObserver;
-    _forecastInterval?: number;
-    _forecastRequestToken: number;
-    _getCurrentTemperatureValue(): number | undefined;
-    _getForecastBounds(entries: ForecastData[]): {
-        min: number;
-        max: number;
-    };
-    _getBarScaleStyles(low: number, high: number, globalMin: number, globalMax: number): {
-        windowStyle: string;
-        scaleStyle: string;
-    };
-    _getMeasuredHeaderHeight(): number;
+    private _forecast;
+    private _forecastKey;
+    private _activeMode;
+    private _cardHeight;
+    private _cardWidth;
+    private _resizeObserver?;
+    private _forecastInterval?;
+    private _forecastUnsub?;
+    private _forecastRequestToken;
+    private _entityIds;
+    private _lastValidValues;
+    private _lastTimeOfDay;
     static get properties(): {
         hass: {
             attribute: boolean;
@@ -37,6 +29,9 @@ export declare class MiniWeatherCard extends LitElement {
         _forecast: {
             state: boolean;
         };
+        _activeMode: {
+            state: boolean;
+        };
         _cardWidth: {
             state: boolean;
         };
@@ -45,28 +40,45 @@ export declare class MiniWeatherCard extends LitElement {
         };
     };
     static getConfigElement(): HTMLElement;
-    static getStubConfig(hass: HomeAssistant): {
-        type: string;
-        entity: string;
-        title: string;
-        mode: string;
+    static getStubConfig(hass: HomeAssistant): MiniWeatherCardConfig;
+    getCardSize(): number;
+    getLayoutOptions(): {
+        grid_rows: number;
+        grid_columns: number;
+        grid_min_rows: number;
+        grid_min_columns: number;
     };
-    constructor();
+    private _onVisibilityChange;
     connectedCallback(): void;
     disconnectedCallback(): void;
     setConfig(config: MiniWeatherCardConfig): void;
-    updated(changedProps: Map<string, any>): void;
-    shouldUpdate(changedProps: Map<string, any>): boolean;
-    _toOptionalNumber(value: unknown): number | undefined;
-    _normalizeForecast(entries: unknown): ForecastData[];
-    _extractForecastResponse(response: any, entityId: string): unknown;
-    _updateForecast(): Promise<void>;
-    render(): import("lit-html").TemplateResult<1>;
-    _renderRow(day: ForecastData, globalMin?: number, globalMax?: number): import("lit-html").TemplateResult<1>;
-    _getIcon(condition: string): string;
-    _openMoreInfo(): void;
-    _getCurrentGradients(): Gradients;
+    protected shouldUpdate(changedProps: PropertyValues): boolean;
+    protected updated(changedProps: PropertyValues): void;
+    private _clearPollTimer;
+    private _teardownForecastFeed;
+    private _setupForecastFeed;
+    private _fetchForecastOnce;
+    private _toOptionalNumber;
+    private _normalizeForecast;
+    private _extractForecastResponse;
+    private _layoutMode;
+    private _getNumericSensorOrFallback;
+    private _getCurrentTemperature;
+    private _isFahrenheit;
+    private _toCelsius;
+    private _resolveTimeOfDay;
+    private _getIcon;
+    private _localizeCondition;
+    private _getForecastBounds;
+    private _getBarScaleStyles;
+    private _isSameLocalDay;
+    private _formatDayLabel;
+    private _openMoreInfo;
+    private _handleKeyDown;
+    private _toggleMode;
+    private _computeMaxForecastRows;
+    private _renderRow;
+    render(): import("lit").TemplateResult<1>;
     static get styles(): import("lit").CSSResult;
 }
-export {};
 //# sourceMappingURL=minimal-weather-card.d.ts.map

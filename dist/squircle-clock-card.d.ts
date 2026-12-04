@@ -1,51 +1,85 @@
 /**
  * Squircle Clock Card
- * @version 0.2.0
+ * @version 0.3.0
  */
+import { LitElement, type PropertyValues } from 'lit';
 import type { HomeAssistant, SquircleClockCardConfig } from './types';
-export declare class SquircleClockCard extends HTMLElement {
-    private _hass?;
-    private config;
-    private _timer?;
-    private _timeout?;
+export declare class SquircleClockCard extends LitElement {
+    hass?: HomeAssistant;
+    config: SquircleClockCardConfig;
+    private _width;
+    private _height;
+    private _borderRadius;
     private _resizeObserver?;
-    private hourHand?;
-    private minuteHand?;
-    private secondHand?;
-    private _center?;
-    private _timeDisplay?;
-    private _dateDisplay?;
+    private _tickTimeout?;
+    private _entityIds;
+    private _lastAmbientPhase;
+    private _lastTimezoneValue?;
+    private _hourHand;
+    private _minuteHand;
+    private _secondHandGroup;
+    private _timeDisplay;
+    private _ampmDisplay;
+    private _dateDisplay;
     private _ticks;
-    private _lastMin;
+    private _timeFormatterKey;
+    private _timeFormatter?;
+    private _dateFormatterKey;
+    private _dateFormatter?;
+    private _lastMinKey;
+    private _lastDayKey;
     private _lastSecond;
-    static getConfigElement(): HTMLElement;
-    static getStubConfig(): {
-        type: string;
-        display_mode: string;
-        font_style: string;
+    private _lastHourAngle;
+    private _lastMinAngle;
+    private _lastSecAngle;
+    static get properties(): {
+        hass: {
+            attribute: boolean;
+        };
+        config: {
+            state: boolean;
+        };
+        _width: {
+            state: boolean;
+        };
+        _height: {
+            state: boolean;
+        };
     };
-    set hass(hass: HomeAssistant);
-    setConfig(config: SquircleClockCardConfig): void;
+    static getConfigElement(): HTMLElement;
+    static getStubConfig(): SquircleClockCardConfig;
+    getCardSize(): number;
     getLayoutOptions(): {
         grid_rows: number;
         grid_columns: number;
         grid_min_rows: number;
         grid_min_columns: number;
     };
+    setConfig(config: SquircleClockCardConfig): void;
+    private _onVisibilityChange;
     connectedCallback(): void;
     disconnectedCallback(): void;
-    _startClock(): void;
-    _stopClock(): void;
-    _getPointOnRoundedRect(angleDeg: number, w: number, h: number, radius: number, inset: number): {
-        x: number;
-        y: number;
-    };
-    _getFontStyle(): string;
-    _render(): void;
-    _drawContent(): void;
-    _drawAnalog(container: HTMLElement, w: number, h: number, radius: number, minDim: number): void;
-    _drawDigital(container: HTMLElement, w: number, h: number, radius: number, minDim: number): void;
-    _updateAnalog(time: Date): void;
-    _updateDigital(time: Date, force?: boolean): void;
+    protected shouldUpdate(changedProps: PropertyValues): boolean;
+    protected updated(changedProps: PropertyValues): void;
+    private _measureBorderRadius;
+    private _cacheDomRefs;
+    private _resetTickCache;
+    private _resolveTimezone;
+    private _formatTimezoneBadge;
+    private _resolveLocale;
+    private _computeAmbientPhase;
+    private _getTimeParts;
+    private _formatDateText;
+    private _stopClock;
+    private _scheduleNextTick;
+    private _tickNow;
+    private _updateAnalog;
+    private _updateDigital;
+    private _getPointOnRoundedRect;
+    private _renderTicks;
+    private _renderAnalogDial;
+    private _renderDigitalDial;
+    render(): import("lit").TemplateResult<1>;
+    static get styles(): import("lit").CSSResult;
 }
 //# sourceMappingURL=squircle-clock-card.d.ts.map
