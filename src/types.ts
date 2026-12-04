@@ -61,6 +61,7 @@ export interface LovelaceCardConfig {
 
 export interface WindCompassCardConfig extends LovelaceCardConfig {
   type: 'custom:slick-wind-compass-card';
+  title?: string;
   direction_entity: string;
   instant_direction_entity?: string;
   speed_entity: string;
@@ -71,6 +72,7 @@ export interface WindCompassCardConfig extends LovelaceCardConfig {
   warn_multiplier?: number;
   bucket_size?: number;
   simple_mode?: boolean;
+  show_history?: boolean;
 }
 
 export interface HistoryState {
@@ -227,6 +229,9 @@ export interface PersonCardConfig extends LovelaceCardConfig {
   people?: string[];
   entity?: string;
   layout?: 'wrap' | 'horizontal';
+  size?: number;
+  align?: 'start' | 'center' | 'end';
+  show_status_dot?: boolean;
 }
 
 // Vacuum Card Types
@@ -280,6 +285,8 @@ export interface NotificationBadgeCardConfig extends LovelaceCardConfig {
   type: 'custom:slick-notification-badge-card';
   calendars?: CalendarBadgeConfig[];
   entities?: EntityBadgeConfig[];
+  size?: number;
+  align?: 'start' | 'center' | 'end';
 }
 
 // Light Control Card Types

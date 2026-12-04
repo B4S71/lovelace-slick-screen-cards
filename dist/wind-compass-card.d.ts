@@ -1,48 +1,69 @@
 /**
  * Wind Compass Card
- * @version 0.2.0
+ * @version 0.3.0
  */
+import { LitElement, type PropertyValues } from 'lit';
 import type { HomeAssistant, WindCompassCardConfig } from './types';
-export declare class WindCompassCard extends HTMLElement {
-    private _hass?;
-    private config;
-    private _resizeObserver?;
-    private content?;
+export declare class WindCompassCard extends LitElement {
+    hass: HomeAssistant;
+    config: WindCompassCardConfig;
     private _bucketSize;
     private _bucketCount;
-    private _warnMultiplier;
     private _historyData;
-    private _lastHistoryFetch;
-    private _avgDeg;
-    private _instDeg;
-    private _currentSpeed?;
-    private _currentUnit;
-    private _maxSpeed;
-    private _currentGust;
-    private _limitRaffstore;
-    private _limitRollo;
-    private _pxPerDeg?;
-    constructor();
-    static getConfigElement(): HTMLElement;
-    static getStubConfig(): {
-        type: string;
-        direction_entity: string;
-        speed_entity: string;
-        max_speed: number;
+    private _historyFetchedAt;
+    private _historyFetchInFlight;
+    private _entityIds;
+    private _lastValidValues;
+    private _displayAvgDeg;
+    private _resizeObserver?;
+    private _width;
+    private _height;
+    static get properties(): {
+        hass: {
+            attribute: boolean;
+        };
+        config: {
+            state: boolean;
+        };
+        _historyData: {
+            state: boolean;
+        };
+        _width: {
+            state: boolean;
+        };
+        _height: {
+            state: boolean;
+        };
     };
-    set hass(hass: HomeAssistant);
+    static getConfigElement(): HTMLElement;
+    static getStubConfig(): WindCompassCardConfig;
+    getCardSize(): number;
+    getLayoutOptions(): {
+        grid_rows: number;
+        grid_columns: number;
+        grid_min_rows: number;
+        grid_min_columns: number;
+    };
     setConfig(config: WindCompassCardConfig): void;
     private _recalcBuckets;
+    private _onVisibilityChange;
     connectedCallback(): void;
     disconnectedCallback(): void;
-    private _render;
-    private _updateCard;
+    protected shouldUpdate(changedProps: PropertyValues): boolean;
+    protected updated(changedProps: PropertyValues): void;
+    private _layoutMode;
+    private _readNumeric;
+    private _updateUnwrappedAvgDeg;
+    private _entryTime;
+    private _maybeFetchHistory;
     private _fetchHistory;
     private _processHistoryData;
-    private _updateDimensions;
-    private _buildTape;
-    private _interpolateColor;
-    private _updateVisuals;
-    getCardSize(): number;
+    private _openMoreInfo;
+    private _handleKeyDown;
+    private _resolveWindLevel;
+    private _windStatusText;
+    private _renderTapeItems;
+    render(): import("lit").TemplateResult<1>;
+    static get styles(): import("lit").CSSResult;
 }
 //# sourceMappingURL=wind-compass-card.d.ts.map

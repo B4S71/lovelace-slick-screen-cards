@@ -1,12 +1,15 @@
 /**
  * Notification Badge Card
- * @version 0.2.0
+ * @version 0.3.0
  */
-import { LitElement } from 'lit';
+import { LitElement, type PropertyValues } from 'lit';
 import type { HomeAssistant, NotificationBadgeCardConfig } from './types';
 export declare class NotificationBadgeCard extends LitElement {
     hass: HomeAssistant;
     config: NotificationBadgeCardConfig;
+    private _entityIds;
+    private _dayTick;
+    private _midnightTimer?;
     static get properties(): {
         hass: {
             attribute: boolean;
@@ -14,17 +17,29 @@ export declare class NotificationBadgeCard extends LitElement {
         config: {
             state: boolean;
         };
+        _dayTick: {
+            state: boolean;
+        };
     };
     static getConfigElement(): HTMLElement;
-    static getStubConfig(): {
-        type: string;
-        calendars: never[];
-        entities: never[];
+    static getStubConfig(): NotificationBadgeCardConfig;
+    getCardSize(): number;
+    getLayoutOptions(): {
+        grid_rows: number;
+        grid_columns: number;
+        grid_min_rows: number;
+        grid_min_columns: number;
     };
     setConfig(config: NotificationBadgeCardConfig): void;
-    private _getDaysUntil;
+    private _onVisibilityChange;
+    connectedCallback(): void;
+    disconnectedCallback(): void;
+    protected shouldUpdate(changedProps: PropertyValues): boolean;
+    private _clearMidnightTimer;
+    private _scheduleMidnightRefresh;
     private _handleEntityTap;
     private _handleCalendarTap;
+    private _handleBadgeKeyDown;
     render(): import("lit").TemplateResult<1>;
     static styles: import("lit").CSSResult;
 }
