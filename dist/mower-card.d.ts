@@ -89,7 +89,7 @@ export declare class MowerCard extends LitElement {
     private _onSwipeEnd;
     private _getStatusIcon;
     private _getStatusLabel;
-    render(): import("lit-html").TemplateResult<1>;
+    render(): import("lit").TemplateResult<1>;
     static styles: import("lit").CSSResult;
 }
 export declare class MowerCardEditor extends LitElement {
@@ -105,6 +105,6 @@ export declare class MowerCardEditor extends LitElement {
     };
     setConfig(config: MowerCardConfig): void;
     _valueChanged(ev: CustomEvent): void;
-    render(): import("lit-html").TemplateResult<1>;
+    render(): import("lit").TemplateResult<1>;
 }
 //# sourceMappingURL=mower-card.d.ts.map

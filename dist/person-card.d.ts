@@ -23,7 +23,7 @@ export declare class PersonCard extends LitElement {
     };
     getCardSize(): number;
     setConfig(config: PersonCardConfig): void;
-    render(): import("lit-html").TemplateResult<1>;
+    render(): import("lit").TemplateResult<1>;
     static styles: import("lit").CSSResult;
 }
 //# sourceMappingURL=person-card.d.ts.map

@@ -42,6 +42,18 @@ export declare class MiniWeatherCard extends LitElement {
     static getConfigElement(): HTMLElement;
     static getStubConfig(hass: HomeAssistant): MiniWeatherCardConfig;
     getCardSize(): number;
+    /**
+     * Sections grid (12 columns). HA multiplies the legacy getLayoutOptions
+     * values by 3, so grid_min_columns: 3 would forbid anything below 9 columns.
+     * Below ~6 columns the card switches to its small/tiny layouts.
+     */
+    getGridOptions(): {
+        rows: number;
+        columns: number;
+        min_rows: number;
+        min_columns: number;
+    };
+    /** Legacy fallback for HA versions without getGridOptions (4-column grid). */
     getLayoutOptions(): {
         grid_rows: number;
         grid_columns: number;

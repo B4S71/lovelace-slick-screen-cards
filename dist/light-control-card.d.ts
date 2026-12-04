@@ -97,7 +97,7 @@ export declare class LightControlCard extends LitElement {
     private _handleSliderMove;
     private _processSliderMove;
     private _applyLightState;
-    render(): import("lit-html").TemplateResult<1>;
+    render(): import("lit").TemplateResult<1>;
     private _renderCover;
     static get styles(): import("lit").CSSResult;
 }

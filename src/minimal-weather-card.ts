@@ -242,6 +242,21 @@ export class MiniWeatherCard extends LitElement {
     return 3;
   }
 
+  /**
+   * Sections grid (12 columns). HA multiplies the legacy getLayoutOptions
+   * values by 3, so grid_min_columns: 3 would forbid anything below 9 columns.
+   * Below ~6 columns the card switches to its small/tiny layouts.
+   */
+  getGridOptions() {
+    return {
+      rows: 4,
+      columns: 12,
+      min_rows: 2,
+      min_columns: 3,
+    };
+  }
+
+  /** Legacy fallback for HA versions without getGridOptions (4-column grid). */
   getLayoutOptions() {
     return {
       grid_rows: 4,

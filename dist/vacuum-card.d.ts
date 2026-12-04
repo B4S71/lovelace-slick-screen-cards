@@ -89,7 +89,7 @@ export declare class VacuumCard extends LitElement {
     private _onSwipeEnd;
     private _getStatusIcon;
     private _getStatusLabel;
-    render(): import("lit-html").TemplateResult<1>;
+    render(): import("lit").TemplateResult<1>;
     static styles: import("lit").CSSResult;
 }
 export declare class VacuumCardEditor extends LitElement {
@@ -105,6 +105,6 @@ export declare class VacuumCardEditor extends LitElement {
     };
     setConfig(config: VacuumCardConfig): void;
     _valueChanged(ev: CustomEvent): void;
-    render(): import("lit-html").TemplateResult<1>;
+    render(): import("lit").TemplateResult<1>;
 }
 //# sourceMappingURL=vacuum-card.d.ts.map

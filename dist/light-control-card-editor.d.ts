@@ -13,6 +13,6 @@ export declare class LightControlCardEditor extends LitElement {
     };
     setConfig(config: LightControlCardConfig): void;
     _valueChanged(ev: CustomEvent): void;
-    render(): import("lit-html").TemplateResult<1>;
+    render(): import("lit").TemplateResult<1>;
 }
 //# sourceMappingURL=light-control-card-editor.d.ts.map

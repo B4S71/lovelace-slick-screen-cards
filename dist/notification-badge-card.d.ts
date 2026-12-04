@@ -25,7 +25,7 @@ export declare class NotificationBadgeCard extends LitElement {
     private _getDaysUntil;
     private _handleEntityTap;
     private _handleCalendarTap;
-    render(): import("lit-html").TemplateResult<1>;
+    render(): import("lit").TemplateResult<1>;
     static styles: import("lit").CSSResult;
 }
 export declare class NotificationBadgeCardEditor extends LitElement {
@@ -41,6 +41,6 @@ export declare class NotificationBadgeCardEditor extends LitElement {
     };
     setConfig(config: NotificationBadgeCardConfig): void;
     _valueChanged(ev: CustomEvent): void;
-    render(): import("lit-html").TemplateResult<1>;
+    render(): import("lit").TemplateResult<1>;
 }
 //# sourceMappingURL=notification-badge-card.d.ts.map

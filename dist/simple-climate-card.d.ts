@@ -13,11 +13,16 @@ export declare class SimpleClimateCard extends LitElement {
     private _charts;
     private _chartGraphs;
     private _entityIds;
+    /** Room list for "ventilate" is open (tap on the humidity status) */
+    private _ventOpen;
     static get properties(): {
         hass: {
             attribute: boolean;
         };
         config: {
+            state: boolean;
+        };
+        _ventOpen: {
             state: boolean;
         };
     };
@@ -70,6 +75,19 @@ export declare class SimpleClimateCard extends LitElement {
     private _evaluateVentilation;
     private _renderVentilationStatus;
     /**
+     * Per-room advice from `ventilation_advice_entities` (input_text, written by the
+     * Schimmelwächter blueprint): leading emoji = urgency, "headline – details".
+     * Without advice entities the flagged room names are listed instead.
+     */
+    private _ventilationRows;
+    /**
+     * Without an explicit list: every input_text whose state starts with an advice
+     * level emoji (the Schimmelwächter blueprint writes "🔴 … – …"). New rooms show
+     * up on their own; found entities are tracked so the open list stays live.
+     */
+    private _discoverVentilationAdvice;
+    private _renderVentilationPanel;
+    /**
      * Stacked gradients, see climate-colors.ts. Each layer is a flat colour behind
      * a fixed mask, so colour and opacity fade smoothly and nothing animates idle.
      */
@@ -99,9 +117,9 @@ export declare class SimpleClimateCard extends LitElement {
     private _resamplePoints;
     private _computeActivityBands;
     private _renderGraphTile;
-    render(): import("lit-html").TemplateResult<1>;
-    _renderTargets(stateObj: any, low: number, high: number): import("lit-html").TemplateResult<1>;
-    _renderHotWater(hotWaterStateObj?: any): import("lit-html").TemplateResult<1>;
+    render(): import("lit").TemplateResult<1>;
+    _renderTargets(stateObj: any, low: number, high: number): import("lit").TemplateResult<1>;
+    _renderHotWater(hotWaterStateObj?: any): import("lit").TemplateResult<1>;
     _openMoreInfo(): void;
     _openEntityMoreInfo(entityId?: string, ev?: Event): void;
     static get styles(): import("lit").CSSResult;
