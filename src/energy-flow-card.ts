@@ -1,6 +1,6 @@
 /**
  * Energy Flow Card
- * @version 0.2.0
+ * @version 0.3.0
  */
 
 import { LitElement, html, css, type PropertyValues } from 'lit';
@@ -19,14 +19,16 @@ import type { HomeAssistant, EnergyFlowCardConfig, HistoryState } from './types'
 import { collectConfigEntityIds, hasRelevantChange } from './hass-utils';
 
 declare module 'chart.js' {
-  interface PluginOptionsByType {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  interface PluginOptionsByType<TType> {
     zeroLine?: {
       enabled?: boolean;
     };
   }
 }
 
-const CARD_VERSION = "0.2.0";
+const CARD_VERSION = "0.3.0";
+const GRAPH_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 const zeroLinePlugin: Plugin<'line'> = {
   id: 'zeroLine',
@@ -46,10 +48,12 @@ const zeroLinePlugin: Plugin<'line'> = {
     ctx.save();
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
     ctx.lineWidth = 1;
+    ctx.setLineDash([2, 2]);
     ctx.beginPath();
-    ctx.moveTo(chartArea.left, y);
-    ctx.lineTo(chartArea.right, y);
+    ctx.moveTo(chartArea.left, Math.round(y) + 0.5);
+    ctx.lineTo(chartArea.right, Math.round(y) + 0.5);
     ctx.stroke();
+    ctx.setLineDash([]);
     ctx.restore();
   },
 };
@@ -58,6 +62,7 @@ Chart.register(LineController, LineElement, PointElement, LinearScale, CategoryS
 
 interface GraphSource {
   entityId: string;
+  secondaryEntityId?: string;
   centered?: boolean;
   invert?: boolean;
   absolute?: boolean;
@@ -66,10 +71,28 @@ interface GraphSource {
 
 interface GraphHistory {
   points: number[];
+  rawMin: number;
+  rawMax: number;
   fetchedAt: number;
 }
 
 type FlowMode = 'deficit_grid' | 'deficit_battery' | 'surplus_battery' | 'surplus_grid' | 'balanced';
+
+const SURFACE_COLORS: Record<FlowMode, string> = {
+  balanced: '#2f6f5e',
+  surplus_battery: '#236668',
+  surplus_grid: '#28587a',
+  deficit_battery: '#5c4b37',
+  deficit_grid: '#3d395c',
+};
+
+const MODE_DOT_COLORS: Record<FlowMode, string> = {
+  balanced: '#8fe3b0',
+  surplus_battery: '#5be3d8',
+  surplus_grid: '#7cb5ff',
+  deficit_battery: '#ffb765',
+  deficit_grid: '#b49cff',
+};
 
 console.info(
   `%c ENERGY-FLOW-CARD %c ${CARD_VERSION} `,
@@ -84,12 +107,19 @@ export class EnergyFlowCard extends LitElement {
   private _graphFetchInFlight = new Set<string>();
   private _graphCacheMs = 5 * 60 * 1000;
   private _charts = new Map<string, Chart>();
-  // Graph data each chart was last drawn with; history only refreshes every few minutes
   private _chartGraphs = new Map<string, GraphHistory>();
   private _entityIds = new Set<string>();
   private _solarTodayFromTotalCache: Record<string, { value: number; fetchedAt: number }> = {};
   private _solarTodayFromTotalFetchInFlight = new Set<string>();
   private _solarTodayFromTotalCacheMs = 5 * 60 * 1000;
+  private _lastValidStates: Map<string, number> = new Map();
+  private _discoveredCapacityEntity: string | null = null;
+  private _discoveryAttempted = false;
+
+  // Responsive State
+  private _resizeObserver?: ResizeObserver;
+  private _width = 0;
+  private _height = 0;
 
   static get properties() {
     return {
@@ -115,6 +145,19 @@ export class EnergyFlowCard extends LitElement {
     };
   }
 
+  getCardSize() {
+    return 3;
+  }
+
+  getLayoutOptions() {
+    return {
+      grid_rows: 4,
+      grid_columns: 12,
+      grid_min_rows: 2,
+      grid_min_columns: 4,
+    };
+  }
+
   setConfig(config: EnergyFlowCardConfig) {
     if (!config) throw new Error("Invalid configuration");
 
@@ -124,49 +167,53 @@ export class EnergyFlowCard extends LitElement {
       inverted_battery: false,
       ...config
     };
-    
-    // Type validation
-    if (newConfig.inverted_grid && typeof newConfig.inverted_grid !== 'boolean') throw new Error("inverted_grid must be a boolean");
-    if (newConfig.inverted_battery && typeof newConfig.inverted_battery !== 'boolean') throw new Error("inverted_battery must be a boolean");
+
+    if (newConfig.inverted_grid && typeof newConfig.inverted_grid !== 'boolean') {
+      throw new Error("inverted_grid must be a boolean");
+    }
+    if (newConfig.inverted_battery && typeof newConfig.inverted_battery !== 'boolean') {
+      throw new Error("inverted_battery must be a boolean");
+    }
+
+    if (this.config?.battery_soc_entity !== newConfig.battery_soc_entity) {
+      this._discoveredCapacityEntity = null;
+      this._discoveryAttempted = false;
+    }
 
     this.config = newConfig as EnergyFlowCardConfig;
     this._entityIds = collectConfigEntityIds(this.config);
   }
 
-  // --- STATE ---
-  private _cachedGradients: string[] = ['', ''];
-  private _activeIndex: number = 0;
-  private _displayedGradientKey: string | null = null;
-  private _lastValidStates: Map<string, number> = new Map();
-  
-  // Responsive State
-  private _resizeObserver?: ResizeObserver;
-  private _width: number = 0;
-  private _height: number = 0;
-
   public connectedCallback() {
-      super.connectedCallback();
-      this._resizeObserver = new ResizeObserver(entries => {
-          for (const entry of entries) {
-              const r = entry.contentRect;
-              this._width = r.width;
-              this._height = r.height;
-              this.requestUpdate();
-          }
-      });
-      this._resizeObserver.observe(this);
+    super.connectedCallback();
+    this._resizeObserver = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const r = entry.contentRect;
+        const nextW = Math.round(r.width);
+        const nextH = Math.round(r.height);
+        const prevMode = this._layoutMode(this._width, this._height);
+        const nextMode = this._layoutMode(nextW, nextH);
+        const widthChanged = Math.abs(nextW - this._width) >= 24;
+        this._width = nextW;
+        this._height = nextH;
+        if (prevMode !== nextMode || widthChanged) {
+          this.requestUpdate();
+        }
+      }
+    });
+    this._resizeObserver.observe(this);
   }
-  
+
   public disconnectedCallback() {
-      if (this._resizeObserver) {
-          this._resizeObserver.disconnect();
-      }
-      for (const chart of this._charts.values()) {
-        chart.destroy();
-      }
-      this._charts.clear();
-      this._chartGraphs.clear();
-      super.disconnectedCallback();
+    if (this._resizeObserver) {
+      this._resizeObserver.disconnect();
+    }
+    for (const chart of this._charts.values()) {
+      chart.destroy();
+    }
+    this._charts.clear();
+    this._chartGraphs.clear();
+    super.disconnectedCallback();
   }
 
   protected shouldUpdate(changedProps: PropertyValues): boolean {
@@ -177,19 +224,40 @@ export class EnergyFlowCard extends LitElement {
     this._syncPowerCharts();
   }
 
-  // --- HELPER ---
+  private _layoutMode(w: number, h: number): 'tiny' | 'small' | 'large' {
+    if (h > 0 && (h < 120 || w < 220)) return 'tiny';
+    if (h > 0 && h < 200) return 'small';
+    return 'large';
+  }
+
+  // --- UNIT & STATE HELPERS ---
+
+  private _convertPowerToWatts(value: number, unit?: string): number {
+    if (!Number.isFinite(value)) return value;
+    const normalized = String(unit || '').trim().toLowerCase();
+    if (normalized === 'mw' || normalized.startsWith('megawatt')) return value * 1_000_000;
+    if (normalized === 'kw' || normalized.startsWith('kilowatt')) return value * 1_000;
+    return value;
+  }
+
+  private _convertEnergyToKwh(value: number, unit?: string): number {
+    if (!Number.isFinite(value)) return value;
+    const normalized = String(unit || '').trim().toLowerCase();
+    if (normalized.includes('mwh')) return value * 1000;
+    if (normalized.includes('wh') && !normalized.includes('kwh')) return value / 1000;
+    return value;
+  }
+
   private _getState(entity?: string): number {
     if (!entity) return 0;
 
     const cachedValue = this._lastValidStates.get(entity);
-
-    if (!this.hass || !this.hass.states[entity]) {
+    const stateObj = this.hass?.states?.[entity];
+    if (!stateObj) {
       return cachedValue ?? 0;
     }
 
-    const rawState = this.hass.states[entity].state;
-    const parsedValue = parseFloat(rawState);
-
+    const parsedValue = parseFloat(stateObj.state);
     if (Number.isFinite(parsedValue)) {
       this._lastValidStates.set(entity, parsedValue);
       return parsedValue;
@@ -198,22 +266,17 @@ export class EnergyFlowCard extends LitElement {
     return cachedValue ?? 0;
   }
 
-  private _formatEnergy(value: number): string {
-    if (!Number.isFinite(value)) {
-      return '--';
-    }
-
-    const rounded = Math.abs(value) >= 10 ? Math.round(value) : Math.round(value * 10) / 10;
-    return `${rounded} kWh`;
+  private _getPowerInWatts(entity?: string): number {
+    if (!entity) return 0;
+    const raw = this._getState(entity);
+    const unit = this.hass?.states?.[entity]?.attributes?.unit_of_measurement;
+    return this._convertPowerToWatts(raw, unit);
   }
 
-  private _convertEnergyToKwh(value: number, unit?: string): number {
-    if (!Number.isFinite(value)) return value;
-
-    const normalizedUnit = String(unit || '').toLowerCase();
-    if (normalizedUnit.includes('mwh')) return value * 1000;
-    if (normalizedUnit.includes('wh') && !normalizedUnit.includes('kwh')) return value / 1000;
-    return value;
+  private _numericState(entityId?: string): number | undefined {
+    if (!entityId) return undefined;
+    const raw = parseFloat(this.hass?.states?.[entityId]?.state ?? '');
+    return Number.isFinite(raw) ? raw : undefined;
   }
 
   private _getEntityEnergyInKwh(entityId?: string): number | undefined {
@@ -229,6 +292,88 @@ export class EnergyFlowCard extends LitElement {
 
     return this._convertEnergyToKwh(raw, stateObj.attributes?.unit_of_measurement);
   }
+
+  private _formatEnergy(value: number, withUnit = true): string {
+    if (!Number.isFinite(value)) {
+      return '--';
+    }
+    const rounded = Math.round(value * 10) / 10;
+    const text = Number.isInteger(rounded) && Math.abs(rounded) >= 10
+      ? String(rounded)
+      : rounded.toFixed(1);
+    return withUnit ? `${text} kWh` : text;
+  }
+
+  private _formatPowerParts(watts: number): { num: string; unit: string } {
+    const w = Math.abs(watts);
+    if (!Number.isFinite(w)) return { num: '--', unit: '' };
+    if (w >= 1000) {
+      const kw = w / 1000;
+      return { num: kw >= 10 ? kw.toFixed(1) : kw.toFixed(2).replace(/0$/, ''), unit: 'kW' };
+    }
+    return { num: `${Math.round(w)}`, unit: 'W' };
+  }
+
+  private _formatPower(watts: number): string {
+    const { num, unit } = this._formatPowerParts(watts);
+    return unit ? `${num} ${unit}` : num;
+  }
+
+  private _formatDuration(hours: number): string {
+    if (!Number.isFinite(hours) || hours <= 0 || hours > 48) return '';
+    const totalMinutes = Math.round(hours * 60);
+    if (totalMinutes < 1) return '';
+    const h = Math.floor(totalMinutes / 60);
+    const m = totalMinutes % 60;
+    if (h <= 0) return `~${m} min`;
+    if (m < 5) return `~${h} h`;
+    return `~${h}h ${String(m).padStart(2, '0')}m`;
+  }
+
+  private _resolveBatteryCapacityKwh(): number | undefined {
+    if (typeof this.config.battery_capacity_kwh === 'number' && this.config.battery_capacity_kwh > 0) {
+      return this.config.battery_capacity_kwh;
+    }
+    if (this.config.battery_capacity_entity) {
+      return this._getEntityEnergyInKwh(this.config.battery_capacity_entity);
+    }
+    if (this._discoveredCapacityEntity) {
+      return this._getEntityEnergyInKwh(this._discoveredCapacityEntity);
+    }
+    if (!this._discoveryAttempted && this.hass && this.config.battery_soc_entity) {
+      this._discoveryAttempted = true;
+      const socId = this.config.battery_soc_entity;
+      const socEntry = this.hass.entities?.[socId];
+      const deviceId = socEntry?.device_id;
+      let found: string | undefined;
+
+      if (deviceId && this.hass.entities) {
+        const candidates = Object.keys(this.hass.entities).filter((id) =>
+          id.startsWith('sensor.') &&
+          this.hass.entities[id]?.device_id === deviceId &&
+          (id.includes('maximale_kapazitat') || id.includes('ausgelegte_kapazitat') || id.includes('capacity'))
+        );
+        found = candidates.find((id) => id.includes('maximale_kapazitat')) || candidates[0];
+      }
+
+      if (!found && this.hass.states) {
+        const prefix = socId.replace(/_(ladezustand|soc|state_of_charge|battery_level)$/i, '');
+        if (prefix !== socId) {
+          const fallbackIds = [`${prefix}_maximale_kapazitat`, `${prefix}_ausgelegte_kapazitat`, `${prefix}_capacity`];
+          found = fallbackIds.find((id) => Boolean(this.hass.states[id]));
+        }
+      }
+
+      if (found) {
+        this._discoveredCapacityEntity = found;
+        this._entityIds.add(found);
+        return this._getEntityEnergyInKwh(found);
+      }
+    }
+    return undefined;
+  }
+
+  // --- SOLAR ENERGY SUMMARY ---
 
   private _isSolarTodayFromTotalFresh(entityId: string): boolean {
     const cache = this._solarTodayFromTotalCache[entityId];
@@ -250,14 +395,14 @@ export class EnergyFlowCard extends LitElement {
     try {
       const history = await this.hass.callApi<HistoryState[][]>(
         'GET',
-        `history/period/${startOfDay.toISOString()}?filter_entity_id=${encodeURIComponent(entityId)}&end_time=${now.toISOString()}`
+        `history/period/${startOfDay.toISOString()}?filter_entity_id=${encodeURIComponent(entityId)}&end_time=${now.toISOString()}&minimal_response&no_attributes`
       );
 
       const series = history?.[0] || [];
-      const sourceState = this.hass.states[entityId];
+      const sourceState = this.hass.states?.[entityId];
       const unit = sourceState?.attributes?.unit_of_measurement;
       const values = series
-        .map((entry) => parseFloat(String(entry.state)))
+        .map((entry) => parseFloat(String((entry as any).state ?? (entry as any).s)))
         .filter((value) => Number.isFinite(value))
         .map((value) => this._convertEnergyToKwh(value, unit));
 
@@ -265,7 +410,6 @@ export class EnergyFlowCard extends LitElement {
         return;
       }
 
-      // Robust daily delta for total_increasing counters with occasional resets.
       let produced = 0;
       let prev = values[0];
       for (let i = 1; i < values.length; i++) {
@@ -290,7 +434,7 @@ export class EnergyFlowCard extends LitElement {
     }
   }
 
-  private _getSolarEnergySummary(solarEntity?: any): string | undefined {
+  private _getSolarEnergyNumbers(solarEntity?: any): { today?: number; expected?: number; remaining?: number } {
     const solarTodayFromEntity = this._getEntityEnergyInKwh(this.config.solar_today_energy_entity);
     const solarTodayFromTotal = this.config.solar_total_energy_entity
       ? this._solarTodayFromTotalCache[this.config.solar_total_energy_entity]?.value
@@ -310,15 +454,7 @@ export class EnergyFlowCard extends LitElement {
       ?? this._getNumericAttribute(solarEntity, ['remaining_today', 'forecast_remaining', 'prognose_verbleibende_leistung_heute', 'remaining_energy_today', 'remaining_energy']);
     const expected = expectedDirect ?? ((today !== undefined && remaining !== undefined) ? today + remaining : undefined);
 
-    if (today === undefined && expected === undefined) {
-      return undefined;
-    }
-
-    if (today !== undefined && expected !== undefined) {
-      return `${this._formatEnergy(today)} / ${this._formatEnergy(expected)}`;
-    }
-
-    return this._formatEnergy(today ?? expected ?? 0);
+    return { today, expected, remaining };
   }
 
   private _getNumericAttribute(entity: any, attributeNames: string[]): number | undefined {
@@ -334,8 +470,10 @@ export class EnergyFlowCard extends LitElement {
     return undefined;
   }
 
+  // --- CHARTS & HISTORY ---
+
   private _getGraphCacheKey(source: GraphSource): string {
-    return `${source.entityId}${source.centered ? '::centered' : ''}${source.invert ? '::invert' : ''}${source.absolute ? '::abs' : ''}${source.zeroMin ? '::zmin' : ''}`;
+    return `${source.entityId}${source.secondaryEntityId ? `::${source.secondaryEntityId}` : ''}${source.centered ? '::centered' : ''}${source.invert ? '::invert' : ''}${source.absolute ? '::abs' : ''}${source.zeroMin ? '::zmin' : ''}`;
   }
 
   private _isGraphFresh(source: GraphSource): boolean {
@@ -344,22 +482,32 @@ export class EnergyFlowCard extends LitElement {
     return Date.now() - entry.fetchedAt < this._graphCacheMs;
   }
 
-  private _downsamplePoints(values: number[], targetCount: number): number[] {
-    if (values.length <= targetCount) return values;
+  private _entryTime(entry: any): number {
+    const raw = entry.last_updated || entry.last_changed || entry.lu || entry.lc;
+    if (typeof raw === 'number') return raw < 1e12 ? raw * 1000 : raw;
+    return new Date(raw).getTime();
+  }
+
+  /** Step-hold resample onto an evenly spaced time grid so the 24h x-axis is linear in time */
+  private _resamplePoints(samples: { time: number; value: number }[], start: number, end: number, count: number): number[] {
+    if (!samples.length) return [];
     const result: number[] = [];
-    const step = (values.length - 1) / (targetCount - 1);
-    for (let i = 0; i < targetCount; i++) {
-      const idx = Math.round(i * step);
-      result.push(values[idx]);
+    const step = (end - start) / Math.max(1, count - 1);
+    let cursor = 0;
+    for (let i = 0; i < count; i++) {
+      const t = start + i * step;
+      while (cursor + 1 < samples.length && samples[cursor + 1].time <= t) cursor++;
+      result.push(samples[cursor].value);
     }
     return result;
   }
 
-  private _smoothSeries(values: number[], windowSize = 5): number[] {
+  private _smoothSeries(values: number[], windowSize = 3): number[] {
     if (values.length < 3 || windowSize <= 1) return values;
 
     const radius = Math.floor(windowSize / 2);
     return values.map((_, idx) => {
+      if (idx === values.length - 1) return values[idx];
       const start = Math.max(0, idx - radius);
       const end = Math.min(values.length - 1, idx + radius);
       let sum = 0;
@@ -376,15 +524,15 @@ export class EnergyFlowCard extends LitElement {
 
   private _getChartPalette(colorClass: string): { line: string; fill: string } {
     if (colorClass.includes('home-chart')) {
-      return { line: '#63c774', fill: 'rgba(99, 199, 116, 0.18)' };
+      return { line: '#8fe3b0', fill: 'rgba(143, 227, 176, 0.16)' };
     }
     if (colorClass.includes('grid-import-chart')) {
-      return { line: '#8e66ff', fill: 'rgba(142, 102, 255, 0.18)' };
+      return { line: '#b49cff', fill: 'rgba(180, 156, 255, 0.18)' };
     }
     if (colorClass.includes('grid-export-chart')) {
-      return { line: '#5ea1ff', fill: 'rgba(94, 161, 255, 0.18)' };
+      return { line: '#7cb5ff', fill: 'rgba(124, 181, 255, 0.18)' };
     }
-    return { line: '#f6c945', fill: 'rgba(246, 201, 69, 0.20)' };
+    return { line: '#ffd56b', fill: 'rgba(255, 213, 107, 0.18)' };
   }
 
   private _syncPowerCharts(): void {
@@ -412,27 +560,20 @@ export class EnergyFlowCard extends LitElement {
       let yMin: number | undefined;
       let yMax: number | undefined;
       if (centered) {
-        const maxAbs = Math.max(...values.map((value) => Math.abs(value)), 0.1);
-        yMin = -maxAbs;
-        yMax = maxAbs;
+        const maxAbs = Math.max(...values.map((value) => Math.abs(value)), 100);
+        yMin = -maxAbs * 1.05;
+        yMax = maxAbs * 1.05;
       } else {
-        const sorted = [...values].sort((a, b) => a - b);
-        const p10 = sorted[Math.floor((sorted.length - 1) * 0.1)];
-        const p90 = sorted[Math.floor((sorted.length - 1) * 0.9)];
         const rawMin = Math.min(...values);
         const rawMax = Math.max(...values);
-        yMin = forceZeroMin ? 0 : Math.min(rawMin, p10);
-        yMax = Math.max(rawMax, p90);
-        if (yMax - yMin < 0.1) {
-          const center = (yMax + yMin) / 2;
-          yMin = center - 0.05;
-          yMax = center + 0.05;
-        }
+        yMin = forceZeroMin ? 0 : rawMin;
+        yMax = Math.max(rawMax, (yMin ?? 0) + 100);
       }
 
       const existing = this._charts.get(chartKey);
-      const positiveGrid = values.map((value) => (value > 0 ? value : null));
-      const negativeGrid = values.map((value) => (value < 0 ? value : null));
+      const positiveGrid = values.map((value) => (value >= 0 ? value : null));
+      const negativeGrid = values.map((value) => (value <= 0 ? value : null));
+
       if (existing && existing.canvas === canvas) {
         if (this._chartGraphs.get(chartKey) === graph) return;
         this._chartGraphs.set(chartKey, graph);
@@ -447,8 +588,6 @@ export class EnergyFlowCard extends LitElement {
           dataset.data = values;
           dataset.borderColor = palette.line;
           dataset.backgroundColor = centered ? 'rgba(0,0,0,0)' : palette.fill;
-          dataset.tension = 0.58;
-          dataset.cubicInterpolationMode = 'monotone';
         }
         (existing.options.plugins as any).zeroLine = { enabled: centered };
         existing.options.scales = {
@@ -474,31 +613,33 @@ export class EnergyFlowCard extends LitElement {
             ? [
                 {
                   data: positiveGrid,
-                  borderColor: '#8e66ff',
-                  backgroundColor: 'rgba(142, 102, 255, 0.18)',
-                  fill: true,
-                  tension: 0.58,
+                  borderColor: '#b49cff',
+                  backgroundColor: 'rgba(180, 156, 255, 0.20)',
+                  fill: { target: 'origin' },
+                  tension: 0.45,
                   cubicInterpolationMode: 'monotone',
-                  borderWidth: 1.8,
-                  pointRadius: 0,
+                  borderWidth: 1.7,
+                  pointRadius: (ctx) => (ctx.dataIndex === lastIndex && positiveGrid[lastIndex] !== null ? 1.8 : 0),
                   pointHoverRadius: 0,
-                  pointBackgroundColor: '#8e66ff',
-                  pointBorderColor: 'rgba(0, 0, 0, 0.28)',
+                  pointBackgroundColor: '#b49cff',
+                  pointBorderColor: 'rgba(0, 0, 0, 0.35)',
                   pointBorderWidth: 0.6,
+                  spanGaps: false,
                 },
                 {
                   data: negativeGrid,
-                  borderColor: '#5ea1ff',
-                  backgroundColor: 'rgba(94, 161, 255, 0.18)',
-                  fill: true,
-                  tension: 0.58,
+                  borderColor: '#7cb5ff',
+                  backgroundColor: 'rgba(124, 181, 255, 0.20)',
+                  fill: { target: 'origin' },
+                  tension: 0.45,
                   cubicInterpolationMode: 'monotone',
-                  borderWidth: 1.8,
-                  pointRadius: (ctx) => (ctx.dataIndex === lastIndex ? 1.4 : 0),
+                  borderWidth: 1.7,
+                  pointRadius: (ctx) => (ctx.dataIndex === lastIndex && negativeGrid[lastIndex] !== null ? 1.8 : 0),
                   pointHoverRadius: 0,
-                  pointBackgroundColor: '#5ea1ff',
-                  pointBorderColor: 'rgba(0, 0, 0, 0.28)',
+                  pointBackgroundColor: '#7cb5ff',
+                  pointBorderColor: 'rgba(0, 0, 0, 0.35)',
                   pointBorderWidth: 0.6,
+                  spanGaps: false,
                 },
               ]
             : [
@@ -507,13 +648,13 @@ export class EnergyFlowCard extends LitElement {
                   borderColor: palette.line,
                   backgroundColor: centered ? 'rgba(0,0,0,0)' : palette.fill,
                   fill: !centered,
-                  tension: 0.58,
+                  tension: 0.45,
                   cubicInterpolationMode: 'monotone',
-                  borderWidth: 1.8,
-                  pointRadius: (ctx) => (ctx.dataIndex === lastIndex ? 1.4 : 0),
+                  borderWidth: 1.7,
+                  pointRadius: (ctx) => (ctx.dataIndex === lastIndex ? 1.8 : 0),
                   pointHoverRadius: 0,
                   pointBackgroundColor: palette.line,
-                  pointBorderColor: 'rgba(0, 0, 0, 0.28)',
+                  pointBorderColor: 'rgba(0, 0, 0, 0.35)',
                   pointBorderWidth: 0.6,
                 },
               ],
@@ -535,7 +676,7 @@ export class EnergyFlowCard extends LitElement {
             line: { capBezierPoints: true },
           },
           layout: {
-            padding: { top: 3, right: 0, bottom: 3, left: 0 },
+            padding: { top: 2, right: 1, bottom: 2, left: 0 },
           },
         },
       });
@@ -562,27 +703,56 @@ export class EnergyFlowCard extends LitElement {
     this._graphFetchInFlight.add(key);
 
     const endTime = new Date();
-    const startTime = new Date(endTime.getTime() - 24 * 60 * 60 * 1000);
+    const startTime = new Date(endTime.getTime() - GRAPH_WINDOW_MS);
+    const entities = [source.entityId];
+    if (source.secondaryEntityId) entities.push(source.secondaryEntityId);
 
     try {
       const history = await this.hass.callApi<HistoryState[][]>(
         'GET',
-        `history/period/${startTime.toISOString()}?filter_entity_id=${encodeURIComponent(source.entityId)}&end_time=${endTime.toISOString()}`
+        `history/period/${startTime.toISOString()}?filter_entity_id=${encodeURIComponent(entities.join(','))}&end_time=${endTime.toISOString()}&minimal_response&no_attributes`
       );
 
-      const series = history?.[0] || [];
-      const rawValues = series
-        .map((entry) => parseFloat(String(entry.state)))
-        .filter((value) => Number.isFinite(value))
-        .map((value) => source.invert ? -value : value)
-        .map((value) => source.absolute ? Math.abs(value) : value);
+      const parseSeries = (entityId: string) => {
+        const series = (history || []).find((s) => (s?.[0] as any)?.entity_id === entityId) || history?.[0] || [];
+        const unit = this.hass.states?.[entityId]?.attributes?.unit_of_measurement;
+        return series
+          .map((entry) => ({
+            time: this._entryTime(entry),
+            value: this._convertPowerToWatts(parseFloat(String((entry as any).state ?? (entry as any).s)), unit),
+          }))
+          .filter((sample) => Number.isFinite(sample.value) && Number.isFinite(sample.time));
+      };
 
-      const targetCount = Math.max(28, Math.min(64, Math.round((this._width || 320) / 8)));
-      const downsampled = this._downsamplePoints(rawValues, targetCount);
-      const points = this._smoothSeries(downsampled, 7);
+      const targetCount = Math.max(48, Math.min(96, Math.round((this._width || 360) / 5)));
+      let resampled: number[] = [];
+
+      if (source.secondaryEntityId) {
+        const primarySamples = parseSeries(source.entityId);
+        const secondarySamples = parseSeries(source.secondaryEntityId);
+        const pGrid = this._resamplePoints(primarySamples, startTime.getTime(), endTime.getTime(), targetCount);
+        const sGrid = this._resamplePoints(secondarySamples, startTime.getTime(), endTime.getTime(), targetCount);
+        const len = Math.max(pGrid.length, sGrid.length);
+        for (let i = 0; i < len; i++) {
+          resampled.push((pGrid[i] ?? 0) - (sGrid[i] ?? 0));
+        }
+      } else {
+        const samples = parseSeries(source.entityId);
+        resampled = this._resamplePoints(samples, startTime.getTime(), endTime.getTime(), targetCount);
+      }
+
+      const transformed = resampled
+        .map((v) => (source.invert ? -v : v))
+        .map((v) => (source.absolute ? Math.abs(v) : v));
+
+      const rawMin = transformed.length ? Math.min(...transformed) : 0;
+      const rawMax = transformed.length ? Math.max(...transformed) : 0;
+      const points = this._smoothSeries(transformed, 3);
 
       this._graphHistory[key] = {
         points,
+        rawMin,
+        rawMax,
         fetchedAt: Date.now(),
       };
     } catch (err) {
@@ -604,31 +774,47 @@ export class EnergyFlowCard extends LitElement {
     }
 
     const values = graph?.points || [];
-    if (!values.length) return html``;
+    if (!values.length) {
+      return html`<div class="stat-chart-empty">24h …</div>`;
+    }
 
     const chartKey = `${key}::${colorClass}`;
+    const maxVal = graph ? graph.rawMax : Math.max(...values);
+    const minVal = graph ? graph.rawMin : Math.min(...values);
+
+    const leftScaleLabel = source.centered
+      ? (minVal < -10 ? `↑ ${this._formatPower(Math.abs(minVal))}` : '0 W')
+      : `${this._formatPower(Math.max(0, minVal))}`;
+    const rightScaleLabel = source.centered
+      ? (maxVal > 10 ? `↓ ${this._formatPower(maxVal)}` : '0 W')
+      : `↑ ${this._formatPower(maxVal)}`;
 
     return html`
-      <div class="stat-chart ${colorClass}">
-        <canvas
-          class="stat-chart-canvas"
-          data-chart-key="${chartKey}"
-          data-source-key="${key}"
-          data-color-class="${colorClass}"
-          data-centered="${source.centered ? '1' : '0'}"
-          data-zero-min="${source.zeroMin ? '1' : '0'}"
-          aria-hidden="true"
-        ></canvas>
+      <div class="stat-chart-wrap ${colorClass}">
+        <div class="stat-chart">
+          <canvas
+            class="stat-chart-canvas"
+            data-chart-key="${chartKey}"
+            data-source-key="${key}"
+            data-color-class="${colorClass}"
+            data-centered="${source.centered ? '1' : '0'}"
+            data-zero-min="${source.zeroMin ? '1' : '0'}"
+            aria-hidden="true"
+          ></canvas>
+        </div>
+        <div class="chart-scale">
+          <span>${leftScaleLabel}</span>
+          <span>${rightScaleLabel}</span>
+        </div>
       </div>
     `;
   }
 
+  // --- INTERACTION ---
+
   private _openEntityMoreInfo(entityId?: string, event?: Event): void {
     event?.stopPropagation();
-
-    if (!entityId) {
-      return;
-    }
+    if (!entityId) return;
 
     this.dispatchEvent(new CustomEvent('hass-more-info', {
       bubbles: true,
@@ -638,10 +824,7 @@ export class EnergyFlowCard extends LitElement {
   }
 
   private _handleEntityKeyDown(event: KeyboardEvent, entityId?: string): void {
-    if (event.key !== 'Enter' && event.key !== ' ') {
-      return;
-    }
-
+    if (event.key !== 'Enter' && event.key !== ' ') return;
     event.preventDefault();
     this._openEntityMoreInfo(entityId, event);
   }
@@ -650,15 +833,12 @@ export class EnergyFlowCard extends LitElement {
     if (this.config.grid_entity) {
       return this.config.grid_entity;
     }
-
     if (grid > 10 && this.config.grid_import_entity) {
       return this.config.grid_import_entity;
     }
-
     if (grid < -10 && this.config.grid_export_entity) {
       return this.config.grid_export_entity;
     }
-
     return this.config.grid_import_entity || this.config.grid_export_entity;
   }
 
@@ -666,108 +846,24 @@ export class EnergyFlowCard extends LitElement {
     return this.config.battery_entity || this.config.battery_soc_entity;
   }
 
-  private _formatPower(watts: number): string {
-    const w = Math.abs(watts);
-    if (w >= 1000) return `${(w / 1000).toFixed(1)} kW`;
-    return `${Math.round(w)} W`;
-  }
+  // --- FLOW & SURFACE LOGIC ---
 
   private _clamp(value: number, min = 0, max = 1): number {
     return Math.min(max, Math.max(min, value));
   }
 
-  private _mixHexColors(start: string, end: string, ratio: number): string {
-    const normalizedRatio = this._clamp(ratio);
-    const normalizeHex = (hex: string): string => {
-      const trimmedHex = hex.replace('#', '');
-      return trimmedHex.length === 3
-        ? trimmedHex.split('').map((char) => `${char}${char}`).join('')
-        : trimmedHex;
-    };
-
-    const startHex = normalizeHex(start);
-    const endHex = normalizeHex(end);
-    const startRed = parseInt(startHex.slice(0, 2), 16);
-    const startGreen = parseInt(startHex.slice(2, 4), 16);
-    const startBlue = parseInt(startHex.slice(4, 6), 16);
-    const endRed = parseInt(endHex.slice(0, 2), 16);
-    const endGreen = parseInt(endHex.slice(2, 4), 16);
-    const endBlue = parseInt(endHex.slice(4, 6), 16);
-
-    const mixedRed = Math.round(startRed + ((endRed - startRed) * normalizedRatio));
-    const mixedGreen = Math.round(startGreen + ((endGreen - startGreen) * normalizedRatio));
-    const mixedBlue = Math.round(startBlue + ((endBlue - startBlue) * normalizedRatio));
-
-    return `#${[mixedRed, mixedGreen, mixedBlue]
-      .map((channel) => channel.toString(16).padStart(2, '0'))
-      .join('')}`;
-  }
-
-  private _withAlpha(hex: string, alpha: number): string {
-    const normalizedHex = hex.replace('#', '');
-    const expandedHex = normalizedHex.length === 3
-      ? normalizedHex.split('').map((char) => `${char}${char}`).join('')
-      : normalizedHex;
-
-    const red = parseInt(expandedHex.slice(0, 2), 16);
-    const green = parseInt(expandedHex.slice(2, 4), 16);
-    const blue = parseInt(expandedHex.slice(4, 6), 16);
-
-    return `rgba(${red}, ${green}, ${blue}, ${this._clamp(alpha)})`;
-  }
-
-  private _getLogarithmicPowerRatio(power: number, maxPower = 10000, pivotPower = 250): number {
+  private _getLogarithmicPowerRatio(power: number, maxPower = 8000, pivotPower = 200): number {
     const absolutePower = Math.abs(power);
-
-    if (absolutePower <= 0 || maxPower <= 0 || pivotPower <= 0) {
-      return 0;
-    }
+    if (absolutePower <= 0 || maxPower <= 0 || pivotPower <= 0) return 0;
 
     const clampedPower = Math.min(absolutePower, maxPower);
     const numerator = Math.log1p(clampedPower / pivotPower);
     const denominator = Math.log1p(maxPower / pivotPower);
-
-    if (denominator <= 0) {
-      return 0;
-    }
-
-    return this._clamp(numerator / denominator);
+    return denominator > 0 ? this._clamp(numerator / denominator) : 0;
   }
-
-  private _getSolarPowerRatio(power: number): number {
-    return this._getLogarithmicPowerRatio(power, 10000, 120);
-  }
-
-  private _getNeutralEnergyColor(): string {
-    return '#273844';
-  }
-
-  private _buildBackgroundGradient(
-    solar: number,
-    dominantAccent: string
-  ): string {
-    const neutral = this._getNeutralEnergyColor();
-    const solarRatio = this._getSolarPowerRatio(solar);
-
-    const topBase = this._mixHexColors(neutral, dominantAccent, 0.28);
-    const midBase = this._mixHexColors('#314652', dominantAccent, 0.42);
-    const bottomBase = this._mixHexColors(neutral, dominantAccent, 0.62);
-
-    const pvTopGlow = solar > 10
-      ? `radial-gradient(circle at 50% -8%, ${this._withAlpha('#ffffff', 0.26 + (solarRatio * 0.26))} 0%, ${this._withAlpha(dominantAccent, 0.18 + (solarRatio * 0.20))} 34%, rgba(0, 0, 0, 0) 66%)`
-      : 'radial-gradient(circle at 50% -8%, rgba(0,0,0,0) 0%, rgba(0,0,0,0) 66%)';
-    const pvTopWash = solar > 10
-      ? `linear-gradient(180deg, ${this._withAlpha(dominantAccent, 0.24 + (solarRatio * 0.14))} 0%, ${this._withAlpha(dominantAccent, 0.08)} 42%, rgba(0, 0, 0, 0) 68%)`
-      : 'linear-gradient(180deg, rgba(0,0,0,0) 0%, rgba(0,0,0,0) 68%)';
-    const ambientLift = `linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.05) 32%, rgba(0, 0, 0, 0) 100%)`;
-    const lowerVignette = `linear-gradient(180deg, rgba(0, 0, 0, 0) 30%, rgba(4, 10, 14, 0.18) 100%)`;
-    const baseGradient = `linear-gradient(180deg, ${topBase} 0%, ${midBase} 48%, ${bottomBase} 100%)`;
-    return `${pvTopGlow}, ${pvTopWash}, ${ambientLift}, ${lowerVignette}, ${baseGradient}`;
-  }
-
 
   private _getFlowMode(solar: number, home: number, grid: number, battery: number): FlowMode {
-    const threshold = Math.max(120, solar * 0.06);
+    const threshold = Math.max(80, solar * 0.05);
     const deficit = home > solar + threshold;
     const surplus = solar > home + threshold;
 
@@ -783,257 +879,404 @@ export class EnergyFlowCard extends LitElement {
       return batteryCharge >= gridExport ? 'surplus_battery' : 'surplus_grid';
     }
 
+    if (grid > 100) return 'deficit_grid';
+    if (battery > 100) return 'deficit_battery';
+    if (battery < -100) return 'surplus_battery';
+    if (grid < -100) return 'surplus_grid';
+
     return 'balanced';
   }
 
-  private _getFlowModeColor(mode: FlowMode): string {
+  private _getFlowStatusText(mode: FlowMode, solar: number, home: number, grid: number, battery: number): { title: string; sub: string } {
+    const selfRatio = home > 10 ? Math.min(100, Math.round((Math.max(0, home - Math.max(0, grid)) / home) * 100)) : 100;
     switch (mode) {
       case 'deficit_grid':
-        return '#8f6dff';
+        return {
+          title: 'Netzbezug',
+          sub: solar > 20 ? `${selfRatio}% Eigenstrom` : `${this._formatPower(Math.max(0, grid))} vom Netz`,
+        };
       case 'deficit_battery':
-        return '#ff9e4a';
+        return {
+          title: 'Batteriebetrieb',
+          sub: `${this._formatPower(Math.max(0, battery))} aus Speicher`,
+        };
       case 'surplus_battery':
-        return '#35cfc5';
+        return {
+          title: 'Speicher lädt',
+          sub: `${this._formatPower(Math.abs(Math.min(0, battery)))} in Batterie`,
+        };
       case 'surplus_grid':
-        return '#4f90ff';
+        return {
+          title: 'Einspeisung',
+          sub: `${this._formatPower(Math.abs(Math.min(0, grid)))} ins Netz`,
+        };
       case 'balanced':
       default:
-        return '#63c774';
+        return {
+          title: 'Autark',
+          sub: solar > 20 ? '100% Direktverbrauch' : 'Ruhezustand',
+        };
     }
   }
 
-  private _getFlowModeLabel(mode: FlowMode): string {
-    switch (mode) {
-      case 'deficit_grid':
-        return 'Bezug';
-      case 'deficit_battery':
-        return 'Entladung';
-      case 'surplus_battery':
-        return 'Ladung';
-      case 'surplus_grid':
-        return 'Einspeisung';
-      case 'balanced':
-      default:
-        return 'Balance';
-    }
+  private _renderSurface(mode: FlowMode, solar: number, grid: number, battery: number) {
+    const baseColor = SURFACE_COLORS[mode];
+    const solarIntensity = solar > 15 ? (0.25 + 0.75 * this._getLogarithmicPowerRatio(solar, 8000, 150)).toFixed(2) : '0';
+    const gridImportIntensity = grid > 50 ? (0.20 + 0.75 * this._getLogarithmicPowerRatio(grid, 6000, 250)).toFixed(2) : '0';
+    const gridExportIntensity = grid < -50 ? (0.20 + 0.75 * this._getLogarithmicPowerRatio(-grid, 6000, 250)).toFixed(2) : '0';
+    const battChargeIntensity = battery < -50 ? (0.25 + 0.70 * this._getLogarithmicPowerRatio(-battery, 5000, 200)).toFixed(2) : '0';
+    const battDischargeIntensity = battery > 50 ? (0.25 + 0.70 * this._getLogarithmicPowerRatio(battery, 5000, 200)).toFixed(2) : '0';
+
+    return html`
+      <div class="bg-layer" style="background-color: ${baseColor};">
+        <div class="glow glow-solar" style="background-color: #d99b16; opacity: ${solarIntensity};"></div>
+        <div class="glow glow-grid-import" style="background-color: #6b4cd4; opacity: ${gridImportIntensity};"></div>
+        <div class="glow glow-grid-export" style="background-color: #2678d4; opacity: ${gridExportIntensity};"></div>
+        <div class="glow glow-batt-charge" style="background-color: #1ca39c; opacity: ${battChargeIntensity};"></div>
+        <div class="glow glow-batt-discharge" style="background-color: #d46b1e; opacity: ${battDischargeIntensity};"></div>
+      </div>
+    `;
+  }
+
+  private _renderValueBig(watts: number, extraClass = '') {
+    const { num, unit } = this._formatPowerParts(watts);
+    return html`
+      <div class="power-big ${extraClass}">
+        ${num}<span class="unit">${unit}</span>
+      </div>
+    `;
   }
 
   render() {
     if (!this.config) return html``;
-    // Allow render if hass is missing, just to show structure (values will be 0)
 
-    // --- FETCH DATA ---
-    const _hass = this.hass; // Use local ref to avoid repeated check issues if type allows or just use directly
-    const solar = _hass ? this._getState(this.config.solar_entity) : 0;
-    
+    const _hass = this.hass;
+    const solar = _hass ? Math.max(0, this._getPowerInWatts(this.config.solar_entity)) : 0;
+
     // Grid Logic: Combined or Split
     let grid = 0;
     if (this.config.grid_entity) {
-        grid = _hass ? this._getState(this.config.grid_entity) : 0;
-        if (this.config.inverted_grid) grid = -grid; 
+      grid = _hass ? this._getPowerInWatts(this.config.grid_entity) : 0;
+      if (this.config.inverted_grid) grid = -grid;
     } else {
-        // SolarNet Logic: 
-        // Import is usually positive counter. Export is usually positive counter.
-        // We want Net Grid Flow: Import (Pos) - Export (Pos).
-        // Result: + = Import, - = Export.
-        const imp = this._getState(this.config.grid_import_entity); 
-        const exp = this._getState(this.config.grid_export_entity); 
-        grid = imp - exp; 
+      const imp = this._getPowerInWatts(this.config.grid_import_entity);
+      const exp = this._getPowerInWatts(this.config.grid_export_entity);
+      grid = imp - exp;
     }
 
-    let battery = this._getState(this.config.battery_entity);
-    const soc = this._getState(this.config.battery_soc_entity);
-    
-    // Optional Stats
-    const autarky = this.config.autarky_entity ? this._getState(this.config.autarky_entity) : null;
-    const selfCons = this.config.self_consumption_entity ? this._getState(this.config.self_consumption_entity) : null;
+    let battery = this._getPowerInWatts(this.config.battery_entity);
+    if (this.config.inverted_battery) battery = -battery; // Standard: + = Discharging, - = Charging
+    const soc = this._clamp(this._getState(this.config.battery_soc_entity), 0, 100);
 
-    if (this.config.inverted_battery) battery = -battery; // Standard: Positiv = Entladen, Negativ = Laden
+    const autarky = this.config.autarky_entity ? this._numericState(this.config.autarky_entity) : undefined;
+    const selfCons = this.config.self_consumption_entity ? this._numericState(this.config.self_consumption_entity) : undefined;
 
     let home = 0;
     if (this.config.home_entity) {
-        home = this._getState(this.config.home_entity);
+      home = Math.abs(this._getPowerInWatts(this.config.home_entity));
     } else {
-       // Calc Home
-       // Basic Formula: Solar + Grid (Net) + Battery (Discharging positive)
-       // Example: Solar 5000 + Grid -2000 (Exporting) + Battery 0 = 3000 Home
-       // Example: Solar 0 + Grid 500 (Importing) + Battery 0 = 500 Home
-       home = solar + grid + battery; 
+      home = Math.max(0, solar + grid + battery);
     }
-    home = Math.abs(home);
 
-    // --- VISUAL LOGIC ---
-    const hasBattery = (!!this.config.battery_entity && this.config.battery_entity !== '') || (!!this.config.battery_soc_entity && this.config.battery_soc_entity !== '');
-    const isCharging = battery < -10;
-    const isDischarging = battery > 10;
+    // Coverage shares for the Home consumption bar
+    const fromGrid = Math.max(0, grid);
+    const fromBattery = Math.max(0, battery);
+    const fromSolar = Math.max(0, Math.min(solar, Math.max(0, home - fromGrid - fromBattery)));
+    const totalSupply = Math.max(1, fromSolar + fromBattery + fromGrid);
+    const solarSharePct = home > 5 ? Math.round((fromSolar / totalSupply) * 100) : 0;
+    const batterySharePct = home > 5 ? Math.round((fromBattery / totalSupply) * 100) : 0;
+    const gridSharePct = home > 5 ? Math.max(0, 100 - solarSharePct - batterySharePct) : 0;
+    const computedSelfSufficiency = home > 5 ? Math.min(100, solarSharePct + batterySharePct) : (solar > 5 ? 100 : 0);
+
+    const hasBattery = Boolean(
+      (this.config.battery_entity && this.config.battery_entity !== '') ||
+      (this.config.battery_soc_entity && this.config.battery_soc_entity !== '')
+    );
+    const isCharging = battery < -15;
+    const isDischarging = battery > 15;
 
     const flowMode = this._getFlowMode(solar, home, grid, battery);
-    const flowModeColor = this._getFlowModeColor(flowMode);
-    const pvActive = solar > 10;
-    const gradient = this._buildBackgroundGradient(solar, flowModeColor);
-    const solarStateObj = this.config.solar_entity ? this.hass.states[this.config.solar_entity] : undefined;
-    const solarDetailText = this._getSolarEnergySummary(solarStateObj);
-    const solarChartSource = this.config.solar_entity ? { entityId: this.config.solar_entity } : undefined;
-    const gridChartSource = this.config.grid_entity ? { entityId: this.config.grid_entity, centered: true, invert: Boolean(this.config.inverted_grid) } : undefined;
-    const homeChartSource = this.config.home_entity ? { entityId: this.config.home_entity, absolute: true, zeroMin: true } : undefined;
+    const flowDotColor = MODE_DOT_COLORS[flowMode];
+    const flowStatus = this._getFlowStatusText(flowMode, solar, home, grid, battery);
+
+    const solarStateObj = this.config.solar_entity ? this.hass?.states?.[this.config.solar_entity] : undefined;
+    const solarEnergy = this._getSolarEnergyNumbers(solarStateObj);
+    const solarProgressPct = (solarEnergy.today !== undefined && solarEnergy.expected && solarEnergy.expected > 0.05)
+      ? this._clamp((solarEnergy.today / solarEnergy.expected) * 100, 0, 100)
+      : undefined;
+
+    const solarChartSource: GraphSource | undefined = this.config.solar_entity
+      ? { entityId: this.config.solar_entity, zeroMin: true }
+      : undefined;
+    const gridChartSource: GraphSource | undefined = this.config.grid_entity
+      ? { entityId: this.config.grid_entity, centered: true, invert: Boolean(this.config.inverted_grid) }
+      : (this.config.grid_import_entity && this.config.grid_export_entity)
+        ? { entityId: this.config.grid_import_entity, secondaryEntityId: this.config.grid_export_entity, centered: true }
+        : undefined;
+    const homeChartSource: GraphSource | undefined = this.config.home_entity
+      ? { entityId: this.config.home_entity, absolute: true, zeroMin: true }
+      : undefined;
+
     const solarDetailEntity = this.config.solar_entity;
     const homeDetailEntity = this.config.home_entity;
     const gridDetailEntity = this._getGridDetailEntity(grid);
     const batteryDetailEntity = this._getBatteryDetailEntity();
-    const flowAccent = flowModeColor;
-    const frameAccent = flowAccent;
 
-    const gradientKey = `${flowModeColor}:${pvActive ? 'pv' : 'no-pv'}`;
-    if (gradientKey !== this._displayedGradientKey) {
-        const nextIndex = (this._activeIndex + 1) % 2;
-        this._cachedGradients[nextIndex] = gradient;
-        this._activeIndex = nextIndex;
-      this._displayedGradientKey = gradientKey;
+    // Battery capacity & remaining runtime / charge time estimate
+    const capacityKwh = this._resolveBatteryCapacityKwh();
+    const storedKwh = capacityKwh !== undefined ? (soc / 100) * capacityKwh : undefined;
+    let batteryTimeHint = '';
+    if (capacityKwh !== undefined && Math.abs(battery) >= 40) {
+      if (isCharging && soc < 99.5) {
+        const remainingToFullKwh = ((100 - soc) / 100) * capacityKwh;
+        batteryTimeHint = this._formatDuration(remainingToFullKwh / (Math.abs(battery) / 1000));
+      } else if (isDischarging && soc > 4) {
+        const usableKwh = (Math.max(0, soc - 4) / 100) * capacityKwh;
+        batteryTimeHint = this._formatDuration(usableKwh / (Math.abs(battery) / 1000));
+      }
     }
 
-    // Icons
-    const iconSolar = html`<ha-icon icon="mdi:solar-power-variant"></ha-icon>`;
-    const iconGrid = html`<ha-icon icon="mdi:transmission-tower"></ha-icon>`;
-    const iconHome = html`<ha-icon icon="mdi:home"></ha-icon>`;
-    
-    // --- RESPONSIVE MODES ---
-    // Tiny: H < 120 OR W < 200 (Minimal content)
-    // Small: H < 200 (Compressed layout)
-    const isTiny = this._height > 0 && (this._height < 120 || this._width < 200);
-    const isSmall = this._height > 0 && !isTiny && this._height < 210;
+    const layoutMode = this._layoutMode(this._width, this._height);
+    const isTiny = layoutMode === 'tiny';
+    const isSmall = layoutMode === 'small';
 
     // Battery Icon Logic
-    let iconBattName = "mdi:battery"; // Default
-    
-    // Calculate 10% steps for default state
+    let iconBattName = "mdi:battery";
     const socRound = Math.round(soc / 10) * 10;
     if (socRound <= 0) iconBattName = "mdi:battery-outline";
     else if (socRound >= 100) iconBattName = "mdi:battery";
     else iconBattName = `mdi:battery-${socRound}`;
 
-    if (isCharging) {
-        iconBattName = "mdi:battery-arrow-up";
-    } else if (isDischarging) {
-        iconBattName = "mdi:battery-arrow-down";
-    }
-    
-    const iconBatt = html`<ha-icon icon="${iconBattName}"></ha-icon>`;
+    if (isCharging) iconBattName = "mdi:battery-arrow-up";
+    else if (isDischarging) iconBattName = "mdi:battery-arrow-down";
+
+    const battColor = soc < 15 ? '#ff8a7a' : isCharging ? '#5be3d8' : isDischarging ? '#ffb765' : '#8ec5ff';
+
+    const gridIsExport = grid < -10;
+    const gridIsImport = grid > 10;
+    const gridDotColor = gridIsExport ? '#7cb5ff' : gridIsImport ? '#b49cff' : 'rgba(255, 255, 255, 0.5)';
 
     return html`
-      <ha-card class="${isTiny ? 'tiny' : ''} ${isSmall ? 'small' : ''}" style="--flow-accent: ${flowAccent}; --flow-accent-soft: ${this._mixHexColors(flowAccent, '#ffffff', 0.28)}; box-shadow: inset 0 0 0 1px ${this._withAlpha(frameAccent, 0.28)};">
-        <div class="bg-layer" style="background: ${this._cachedGradients[0]}; opacity: ${this._activeIndex === 0 ? 1 : 0}"></div>
-        <div class="bg-layer" style="background: ${this._cachedGradients[1]}; opacity: ${this._activeIndex === 1 ? 1 : 0}"></div>
-        
-        <!-- Tiny Mode Battery Indicator (Top Right) -->
-        ${isTiny && hasBattery ? html`
-            <div class="status-badge" style="position: absolute; top: 6px; right: 8px; z-index: 2; display: flex; align-items: center; gap: 4px;">
-                <span style="color: ${soc < 20 ? '#ff3b30' : 'inherit'}; display: flex; width: 14px;">${iconBatt}</span>
-                <span>${Math.round(soc)}%</span>
-            </div>
-        ` : ''}
+      <ha-card class="${layoutMode}">
+        ${this._renderSurface(flowMode, solar, grid, battery)}
 
-        <div class="content">
+        <div class="container">
           ${!isTiny ? html`
-              <div class="header">
-                <span class="title">${this.config.title}</span>
-                <div class="badges">
-                     ${autarky !== null ? html`<span class="status-badge" title="Autarkie"><span class="badge-label">AUT</span> ${Math.round(autarky)}%</span>` : ''}
-                     ${selfCons !== null ? html`<span class="status-badge" title="Eigenverbrauch"><span class="badge-label">EIG</span> ${Math.round(selfCons)}%</span>` : ''}
-                     <span class="status-badge flow-badge" style="background: ${this._withAlpha(flowAccent, 0.28)}; border-color: ${this._withAlpha(flowAccent, 0.55)}; color: white;">${this._getFlowModeLabel(flowMode)}</span>
-                     
-                     <!-- Small Mode Battery Badge (Inline) -->
-                     ${isSmall && hasBattery ? html`
-                        <span class="status-badge" style="display: inline-flex; align-items: center; gap: 4px; padding-left: 6px;">
-                            <span style="color: ${soc < 20 ? '#ff3b30' : 'inherit'}; display: flex; width: 14px;">${iconBatt}</span>
-                            ${Math.round(soc)}%
-                        </span>
-                     ` : ''}
+            <div class="header">
+              <div class="header-left">
+                <div class="title">${this.config.title || 'Energiefluss'}</div>
+              </div>
+              <div class="header-right">
+                ${autarky !== undefined ? html`
+                  <div class="metric-pill" @click=${(ev: Event) => this._openEntityMoreInfo(this.config.autarky_entity, ev)}>
+                    <span class="pill-label">AUT</span>
+                    <span class="pill-val">${Math.round(autarky)}%</span>
+                  </div>
+                ` : ''}
+                ${selfCons !== undefined ? html`
+                  <div class="metric-pill" @click=${(ev: Event) => this._openEntityMoreInfo(this.config.self_consumption_entity, ev)}>
+                    <span class="pill-label">EIG</span>
+                    <span class="pill-val">${Math.round(selfCons)}%</span>
+                  </div>
+                ` : ''}
+                ${isSmall && hasBattery ? html`
+                  <div class="metric-pill" @click=${(ev: Event) => this._openEntityMoreInfo(batteryDetailEntity, ev)}>
+                    <ha-icon icon="${iconBattName}" style="--mdc-icon-size: 14px; color: ${battColor};"></ha-icon>
+                    <span class="pill-val">${Math.round(soc)}%</span>
+                  </div>
+                ` : ''}
+                <div class="flow-status">
+                  <span class="dot" style="background: ${flowDotColor};"></span>
+                  <span class="flow-status-title">${flowStatus.title}</span>
+                  ${!isSmall && flowStatus.sub ? html`<span class="flow-status-sub">· ${flowStatus.sub}</span>` : ''}
                 </div>
               </div>
+            </div>
           ` : ''}
 
-          <div class="main-stats">
-            <!-- SOLAR (Left) -->
-            <div class="stat-block solar ${solar > 10 ? 'active' : ''}">
-              <div class="stat-chip">
-                <div class="stat-top">
-                  <div
-                    class="icon-circle mini solar-icon ${solarDetailEntity ? 'interactive-target' : ''}"
-                    role="${solarDetailEntity ? 'button' : 'img'}"
-                    tabindex="${solarDetailEntity ? '0' : '-1'}"
-                    aria-label="${solarDetailEntity ? 'Solarverlauf anzeigen' : 'Solar'}"
-                    @click=${(event: Event) => this._openEntityMoreInfo(solarDetailEntity, event)}
-                    @keydown=${(event: KeyboardEvent) => this._handleEntityKeyDown(event, solarDetailEntity)}
-                  >${iconSolar}</div>
-                  ${!isTiny ? html`<div class="stat-label chip-label">Solar</div>` : ''}
-                </div>
-                ${!isTiny && !isSmall ? this._renderPowerChart(solarChartSource, 'solar-chart') : ''}
-                <div class="stat-value">${this._formatPower(solar)}</div>
-                ${solarDetailText ? html`<div class="stat-detail solar-detail">${solarDetailText}</div>` : ''}
+          <!-- 3-Column Readings + 24h Sparklines -->
+          <div class="columns">
+            <!-- COLUMN 1: SOLAR -->
+            <div
+              class="col col-solar ${solarDetailEntity ? 'interactive' : ''}"
+              role="${solarDetailEntity ? 'button' : 'region'}"
+              tabindex="${solarDetailEntity ? '0' : '-1'}"
+              aria-label="Solar"
+              @click=${(ev: Event) => this._openEntityMoreInfo(solarDetailEntity, ev)}
+              @keydown=${(ev: KeyboardEvent) => this._handleEntityKeyDown(ev, solarDetailEntity)}
+            >
+              <div class="col-head">
+                <ha-icon icon="mdi:solar-power-variant" class="col-icon solar-tone ${solar > 15 ? 'active-pulse' : ''}"></ha-icon>
+                <span class="col-label">Solar</span>
+                ${solarProgressPct !== undefined && !isTiny ? html`<span class="col-aux">${Math.round(solarProgressPct)}%</span>` : ''}
               </div>
+
+              <div class="col-reading">
+                ${this._renderValueBig(solar)}
+              </div>
+
+              ${!isTiny ? html`
+                <div class="mini-bar-row" title="${solarEnergy.today !== undefined && solarEnergy.expected !== undefined ? `Heute: ${this._formatEnergy(solarEnergy.today)} von Prognose ${this._formatEnergy(solarEnergy.expected)}` : ''}">
+                  <div class="mini-bar">
+                    <div class="mini-bar-fill solar-fill" style="width: ${solarProgressPct ?? (solar > 15 ? 100 : 0)}%;"></div>
+                  </div>
+                </div>
+                <div class="col-meta">
+                  ${solarEnergy.today !== undefined || solarEnergy.expected !== undefined ? html`
+                    <div class="meta-pair">
+                      <span class="meta-key">Heute</span>
+                      <span class="meta-val">${solarEnergy.today !== undefined ? this._formatEnergy(solarEnergy.today, false) : '--'}${solarEnergy.expected !== undefined ? ` / ${this._formatEnergy(solarEnergy.expected)}` : ' kWh'}</span>
+                    </div>
+                  ` : html`
+                    <div class="meta-pair">
+                      <span class="meta-key">Status</span>
+                      <span class="meta-val">${solar > 15 ? 'Produziert' : '0 W'}</span>
+                    </div>
+                  `}
+                </div>
+              ` : ''}
+
+              ${!isTiny && !isSmall ? this._renderPowerChart(solarChartSource, 'solar-chart') : ''}
             </div>
 
-            <!-- HOME (Center) -->
-            <div class="stat-block home">
-              <div class="stat-chip">
-                <div class="stat-top">
-                  <div
-                    class="icon-circle mini home-icon ${homeDetailEntity ? 'interactive-target' : ''}"
-                    role="${homeDetailEntity ? 'button' : 'img'}"
-                    tabindex="${homeDetailEntity ? '0' : '-1'}"
-                    aria-label="${homeDetailEntity ? 'Hausverbrauchsverlauf anzeigen' : 'Haus'}"
-                    @click=${(event: Event) => this._openEntityMoreInfo(homeDetailEntity, event)}
-                    @keydown=${(event: KeyboardEvent) => this._handleEntityKeyDown(event, homeDetailEntity)}
-                  >${iconHome}</div>
-                  ${!isTiny ? html`<div class="stat-label chip-label">Haus</div>` : ''}
-                </div>
-                ${!isTiny && !isSmall ? this._renderPowerChart(homeChartSource, 'home-chart') : ''}
-                <div class="stat-value big">${this._formatPower(home)}</div>
+            <div class="col-sep"></div>
+
+            <!-- COLUMN 2: HOME -->
+            <div
+              class="col col-home ${homeDetailEntity ? 'interactive' : ''}"
+              role="${homeDetailEntity ? 'button' : 'region'}"
+              tabindex="${homeDetailEntity ? '0' : '-1'}"
+              aria-label="Hausverbrauch"
+              @click=${(ev: Event) => this._openEntityMoreInfo(homeDetailEntity, ev)}
+              @keydown=${(ev: KeyboardEvent) => this._handleEntityKeyDown(ev, homeDetailEntity)}
+            >
+              <div class="col-head">
+                <ha-icon icon="mdi:home-lightning-bolt-outline" class="col-icon home-tone"></ha-icon>
+                <span class="col-label">Haus</span>
+                ${!isTiny ? html`<span class="col-aux">${computedSelfSufficiency}% autark</span>` : ''}
               </div>
+
+              <div class="col-reading">
+                ${this._renderValueBig(home, 'home-big')}
+              </div>
+
+              ${!isTiny ? html`
+                <div class="mini-bar-row" title="Deckung: ${solarSharePct}% Solar · ${batterySharePct}% Batterie · ${gridSharePct}% Netz">
+                  <div class="mini-bar split-bar">
+                    ${solarSharePct > 0 ? html`<div class="split-seg seg-solar" style="width: ${solarSharePct}%;"></div>` : ''}
+                    ${batterySharePct > 0 ? html`<div class="split-seg seg-batt" style="width: ${batterySharePct}%;"></div>` : ''}
+                    ${gridSharePct > 0 ? html`<div class="split-seg seg-grid" style="width: ${gridSharePct}%;"></div>` : ''}
+                  </div>
+                </div>
+                <div class="col-meta">
+                  <div class="meta-pair">
+                    <span class="meta-key">Quelle</span>
+                    <span class="meta-val">
+                      ${computedSelfSufficiency >= 99
+                        ? '100% Eigenstrom'
+                        : computedSelfSufficiency > 0
+                          ? `${computedSelfSufficiency}% Eigen · ${gridSharePct}% Netz`
+                          : '100% Netzstrom'}
+                    </span>
+                  </div>
+                </div>
+              ` : ''}
+
+              ${!isTiny && !isSmall ? this._renderPowerChart(homeChartSource, 'home-chart') : ''}
             </div>
 
-            <!-- GRID (Right) -->
-            <div class="stat-block grid ${Math.abs(grid) > 10 ? 'active' : ''}">
-              <div class="stat-chip">
-                <div class="stat-top">
-                  <div
-                    class="icon-circle mini grid-icon ${gridDetailEntity ? 'interactive-target' : ''}"
-                    role="${gridDetailEntity ? 'button' : 'img'}"
-                    tabindex="${gridDetailEntity ? '0' : '-1'}"
-                    aria-label="${gridDetailEntity ? 'Netzverlauf anzeigen' : 'Netz'}"
-                    @click=${(event: Event) => this._openEntityMoreInfo(gridDetailEntity, event)}
-                    @keydown=${(event: KeyboardEvent) => this._handleEntityKeyDown(event, gridDetailEntity)}
-                  >${iconGrid}</div>
-                  ${!isTiny ? html`<span class="stat-label chip-label">${grid > 0 ? 'Netz (Bezug)' : 'Netz (Einsp.)'}</span>` : ''}
-                </div>
-                ${!isTiny && !isSmall ? this._renderPowerChart(gridChartSource, 'grid-centered-chart') : ''}
-                <div class="stat-value">${this._formatPower(Math.abs(grid))}</div>
+            <div class="col-sep"></div>
+
+            <!-- COLUMN 3: GRID -->
+            <div
+              class="col col-grid ${gridDetailEntity ? 'interactive' : ''}"
+              role="${gridDetailEntity ? 'button' : 'region'}"
+              tabindex="${gridDetailEntity ? '0' : '-1'}"
+              aria-label="Netz"
+              @click=${(ev: Event) => this._openEntityMoreInfo(gridDetailEntity, ev)}
+              @keydown=${(ev: KeyboardEvent) => this._handleEntityKeyDown(ev, gridDetailEntity)}
+            >
+              <div class="col-head">
+                <ha-icon icon="mdi:transmission-tower" class="col-icon ${gridIsExport ? 'export-tone' : gridIsImport ? 'import-tone' : ''}"></ha-icon>
+                <span class="col-label">${gridIsExport ? 'Einspeisung' : 'Netz'}</span>
+                ${!isTiny ? html`<span class="dot mini-dot" style="margin-left: auto; background: ${gridDotColor};"></span>` : ''}
               </div>
+
+              <div class="col-reading">
+                ${this._renderValueBig(Math.abs(grid))}
+              </div>
+
+              ${!isTiny ? html`
+                <div class="mini-bar-row">
+                  <div class="mini-bar">
+                    <div
+                      class="mini-bar-fill ${gridIsExport ? 'export-fill' : 'import-fill'}"
+                      style="width: ${Math.round(this._getLogarithmicPowerRatio(grid, 8000, 150) * 100)}%;"
+                    ></div>
+                  </div>
+                </div>
+                <div class="col-meta">
+                  <div class="meta-pair">
+                    <span class="meta-key">Richtung</span>
+                    <span class="meta-val">${gridIsExport ? '↑ Einspeisung' : gridIsImport ? '↓ Bezug' : 'Ausgeglichen'}</span>
+                  </div>
+                </div>
+              ` : ''}
+
+              ${!isTiny && !isSmall ? this._renderPowerChart(gridChartSource, 'grid-centered-chart') : ''}
             </div>
           </div>
 
-          <!-- BATTERY (Bottom - Only Large Mode) -->
+          <!-- BATTERY FOOTER CHIP (Large Mode) -->
           ${hasBattery && !isTiny && !isSmall ? html`
             <div
-                class="battery-section ${batteryDetailEntity ? 'interactive-target' : ''}"
-                role="${batteryDetailEntity ? 'button' : 'group'}"
-                tabindex="${batteryDetailEntity ? '0' : '-1'}"
-                aria-label="${batteryDetailEntity ? 'Batterieverlauf anzeigen' : 'Batterie'}"
-                @click=${(event: Event) => this._openEntityMoreInfo(batteryDetailEntity, event)}
-                @keydown=${(event: KeyboardEvent) => this._handleEntityKeyDown(event, batteryDetailEntity)}
+              class="battery-chip ${batteryDetailEntity ? 'interactive' : ''}"
+              role="${batteryDetailEntity ? 'button' : 'group'}"
+              tabindex="${batteryDetailEntity ? '0' : '-1'}"
+              aria-label="Batteriespeicher"
+              @click=${(ev: Event) => this._openEntityMoreInfo(batteryDetailEntity, ev)}
+              @keydown=${(ev: KeyboardEvent) => this._handleEntityKeyDown(ev, batteryDetailEntity)}
             >
-                <div class="batt-info">
-                   <span class="batt-icon" style="color: ${soc < 20 ? '#ff3b30' : 'inherit'}">${iconBatt}</span>
-                   <span class="batt-pct">${Math.round(soc)}%</span>
-                   <span class="batt-power">${Math.abs(battery) > 0 ? this._formatPower(battery) : 'Standby'}</span>
-                   <span class="batt-state">${isCharging ? 'Laden' : isDischarging ? 'Entladen' : ''}</span>
+              <div class="batt-left">
+                <ha-icon icon="${iconBattName}" class="batt-icon ${isCharging || isDischarging ? 'active-pulse' : ''}" style="color: ${battColor};"></ha-icon>
+                <div class="batt-soc-group">
+                  <div class="batt-soc">${soc < 10 ? soc.toFixed(1) : Math.round(soc)}<span class="batt-unit">%</span></div>
+                  ${storedKwh !== undefined && capacityKwh !== undefined ? html`
+                    <div class="batt-cap">${storedKwh.toFixed(1)} / ${capacityKwh.toFixed(1)} kWh</div>
+                  ` : ''}
                 </div>
-                <div class="batt-bar-bg">
-                    <div class="batt-bar-fill" style="width: ${soc}%; background: ${soc < 20 ? 'linear-gradient(90deg, #ff453a 0%, #ff8a80 100%)' : 'linear-gradient(90deg, #4f95ff 0%, #8fbfff 100%)'}"></div>
+              </div>
+
+              <div class="divider"></div>
+
+              <div class="batt-middle">
+                <div class="batt-bar-head">
+                  <span class="batt-state-label">
+                    <span class="dot mini-dot" style="background: ${battColor};"></span>
+                    ${isCharging ? 'Lädt' : isDischarging ? 'Entlädt' : soc < 10 ? 'Leer (Standby)' : 'Standby'}
+                  </span>
+                  ${batteryTimeHint ? html`<span class="batt-eta">${batteryTimeHint}</span>` : ''}
                 </div>
+                <div class="batt-bar-track">
+                  <div
+                    class="batt-bar-fill"
+                    style="width: ${Math.max(2, soc)}%; background: ${soc < 15
+                      ? 'linear-gradient(90deg, #ff5b4f 0%, #ff8a7a 100%)'
+                      : isCharging
+                        ? 'linear-gradient(90deg, #2bc4b8 0%, #6ef0e5 100%)'
+                        : 'linear-gradient(90deg, #4f95ff 0%, #8fbfff 100%)'};"
+                  ></div>
+                </div>
+              </div>
+
+              <div class="divider"></div>
+
+              <div class="batt-right">
+                <div class="batt-power-label">${isCharging ? 'Ladeleistung' : isDischarging ? 'Entnahme' : 'Leistung'}</div>
+                <div class="batt-power-val">${Math.abs(battery) > 10 ? this._formatPower(battery) : '0 W'}</div>
+              </div>
             </div>
           ` : ''}
-
         </div>
       </ha-card>
     `;
@@ -1047,373 +1290,492 @@ export class EnergyFlowCard extends LitElement {
         isolation: isolate;
       }
       ha-card {
+        width: 100%;
         height: 100%;
+        position: relative;
+        overflow: hidden;
         border-radius: var(--ha-card-border-radius, 12px);
         box-shadow: var(--ha-card-box-shadow, none);
         border: none;
         color: white;
-        overflow: hidden;
-        position: relative;
-        background: #5e7682;
-        container-type: size;
+        container-type: inline-size;
       }
-      
+
+      /* Surface & multi-layer glow masks (aligned with SimpleClimateCard) */
       .bg-layer {
-          position: absolute;
-          top: 0; 
-          left: 0; 
-          width: 100%; 
-          height: 100%;
-          transition: opacity 2s ease;
-          z-index: 0;
+        position: absolute;
+        inset: 0;
+        z-index: 0;
+        transition: background-color 1s ease;
       }
-      
-      .content {
-        padding: clamp(12px, 4cqi, 20px);
-        display: flex;
-        flex-direction: column;
-        height: 100%;
-        box-sizing: border-box;
+      .bg-layer::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(180deg, rgba(0, 0, 0, 0.04), rgba(0, 0, 0, 0.18));
+      }
+      .glow {
+        position: absolute;
+        inset: 0;
+        opacity: 0;
+        transition: opacity 1s ease, background-color 1s ease;
+      }
+      .glow-solar {
+        -webkit-mask-image: radial-gradient(65% 60% at 14% 0%, #000 15%, transparent 100%);
+        mask-image: radial-gradient(65% 60% at 14% 0%, #000 15%, transparent 100%);
+      }
+      .glow-grid-import {
+        -webkit-mask-image: radial-gradient(65% 65% at 92% 18%, #000 15%, transparent 100%);
+        mask-image: radial-gradient(65% 65% at 92% 18%, #000 15%, transparent 100%);
+      }
+      .glow-grid-export {
+        -webkit-mask-image: radial-gradient(65% 65% at 92% 0%, #000 15%, transparent 100%);
+        mask-image: radial-gradient(65% 65% at 92% 0%, #000 15%, transparent 100%);
+      }
+      .glow-batt-charge,
+      .glow-batt-discharge {
+        -webkit-mask-image: radial-gradient(70% 55% at 50% 100%, #000 15%, transparent 100%);
+        mask-image: radial-gradient(70% 55% at 50% 100%, #000 15%, transparent 100%);
+      }
+
+      .container {
         position: relative;
         z-index: 1;
+        padding: clamp(12px, 3.6cqi, 20px);
+        height: 100%;
+        box-sizing: border-box;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: clamp(6px, 1.8cqi, 12px);
         min-height: 0;
         overflow: hidden;
       }
-      
+
       /* Header */
       .header {
         display: flex;
         justify-content: space-between;
-        align-items: flex-start;
-        margin-bottom: clamp(4px, 2cqi, 16px);
-        flex: 0 0 auto;
+        align-items: center;
         gap: 10px;
+        flex: 0 0 auto;
+        min-width: 0;
+      }
+      .header-left {
+        min-width: 0;
+        flex: 0 1 auto;
       }
       .title {
-        font-size: clamp(0.8rem, 3.5cqi, 1.1rem);
+        font-size: clamp(0.8rem, 3.2cqi, 1.1rem);
         font-weight: 500;
-        opacity: 0.95;
-        text-shadow: 0 1px 2px rgba(0,0,0,0.2);
+        opacity: 0.92;
+        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
       }
-      .badges {
+      .header-right {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
         margin-left: auto;
+      }
+      .metric-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 3px 8px;
+        border-radius: 999px;
+        background: rgba(0, 0, 0, 0.24);
+        backdrop-filter: blur(4px);
+        font-size: clamp(0.6rem, 2cqi, 0.76rem);
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .pill-label {
+        opacity: 0.68;
+        font-weight: 500;
+        letter-spacing: 0.03em;
+      }
+      .pill-val {
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+      }
+      .flow-status {
         display: flex;
         align-items: center;
         gap: 6px;
-        justify-content: flex-end;
-      }
-      .status-badge {
-        font-size: clamp(0.6rem, 2cqi, 0.8rem);
-        font-weight: 500;
-        text-transform: uppercase;
-        padding: 4px 10px;
-        background: rgba(255,255,255,0.2);
-        border: 1px solid rgba(255,255,255,0.08);
-        border-radius: 999px;
-        backdrop-filter: blur(4px);
+        min-width: 0;
+        font-size: clamp(0.66rem, 2.3cqi, 0.9rem);
+        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
         white-space: nowrap;
       }
+      .flow-status-title {
+        font-weight: 500;
+      }
+      .flow-status-sub {
+        opacity: 0.8;
+        font-weight: 300;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .dot {
+        flex: 0 0 auto;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.22);
+      }
+      .dot.mini-dot {
+        width: 7px;
+        height: 7px;
+      }
 
-      /* Main Stats Row */
-      .main-stats {
-        display: flex;
-        justify-content: space-between;
+      /* 3-Column Grid with vertical fade-out rules */
+      .columns {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr) 1px minmax(0, 1fr);
+        column-gap: clamp(8px, 2.2cqi, 14px);
         align-items: stretch;
-        gap: clamp(8px, 2.5cqi, 14px);
-        flex-grow: 1;
-        margin-bottom: clamp(4px, 2cqi, 16px);
+        flex: 1 1 auto;
         min-height: 0;
       }
-
-      .stat-block {
-        display: flex;
-        flex-direction: row;
-        align-items: stretch;
-        flex: 1;
-        opacity: 1;
-        transition: none;
-        min-width: 0;
+      .col-sep {
+        width: 1px;
+        align-self: stretch;
+        background: linear-gradient(
+          to bottom,
+          rgba(255, 255, 255, 0.03),
+          rgba(255, 255, 255, 0.24) 25%,
+          rgba(255, 255, 255, 0.24) 78%,
+          rgba(255, 255, 255, 0.03)
+        );
       }
-      .stat-block.active, .stat-block.home {
-        opacity: 1;
-      }
-      .stat-block.home {
-        flex: 1;
-      }
-
-      .stat-chip {
-        width: 100%;
-        border-radius: 12px;
-        padding: 8px 10px;
-        background: rgba(0, 0, 0, 0.2);
-        border: none;
-        box-shadow: none;
-        backdrop-filter: blur(4px);
+      .col {
         display: flex;
         flex-direction: column;
         justify-content: space-between;
+        min-width: 0;
+        min-height: 0;
       }
-
-      .stat-top {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-      }
-
-      .icon-circle {
-        width: clamp(24px, 8cqi, 36px);
-        height: clamp(24px, 8cqi, 36px);
-        border-radius: 0;
-        background: transparent;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        margin-bottom: 0;
-        box-shadow: none;
-      }
-      .interactive-target {
+      .col.interactive {
         cursor: pointer;
-        transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
+        border-radius: 8px;
       }
-      .interactive-target:hover {
-        transform: translateY(-1px);
-        filter: brightness(1.06);
-      }
-      .interactive-target:focus-visible {
-        outline: 2px solid rgba(255,255,255,0.8);
+      .col.interactive:focus-visible {
+        outline: 2px solid rgba(255, 255, 255, 0.8);
         outline-offset: 2px;
       }
-      .icon-circle svg {
-        width: 20px;
-        height: 20px;
-      }
 
-      .icon-circle.mini {
-        width: clamp(20px, 4.5cqi, 26px);
-        height: clamp(20px, 4.5cqi, 26px);
-        margin-bottom: 0;
+      .col-head {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
       }
-      .icon-circle.mini svg {
-        width: 14px;
-        height: 14px;
+      .col-icon {
+        --mdc-icon-size: clamp(15px, 3cqi, 19px);
+        width: clamp(15px, 3cqi, 19px);
+        height: clamp(15px, 3cqi, 19px);
+        flex: 0 0 auto;
+        opacity: 0.9;
+        filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.3));
       }
-      
-      .home-icon {
-        width: clamp(32px, 10cqi, 48px);
-        height: clamp(32px, 10cqi, 48px);
-        background: transparent;
-      }
-      .home-icon svg { width: 28px; height: 28px; }
-      .home-icon.mini {
-        width: clamp(20px, 4.5cqi, 26px);
-        height: clamp(20px, 4.5cqi, 26px);
-      }
-      .home-icon.mini svg {
-        width: 14px;
-        height: 14px;
-      }
+      .col-icon.solar-tone { color: #ffd56b; }
+      .col-icon.home-tone  { color: #8fe3b0; }
+      .col-icon.import-tone { color: #c4b0ff; }
+      .col-icon.export-tone { color: #8cc8ff; }
 
-      .stat-value {
-        font-size: clamp(0.7rem, 2.1cqi, 0.9rem);
-        font-weight: 450;
-        line-height: 1.1;
-        text-shadow: 0 1px 3px rgba(0,0,0,0.3);
+      .col-label {
+        font-size: clamp(0.56rem, 1.9cqi, 0.72rem);
+        font-weight: 500;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        opacity: 0.78;
         white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
-      .stat-value.big {
-        font-size: clamp(0.7rem, 2.1cqi, 0.9rem);
-        font-weight: 450;
-        margin-bottom: 0;
-        letter-spacing: 0;
-      }
-
-      .stat-detail {
-        font-size: clamp(0.58rem, 1.8cqi, 0.75rem);
-        opacity: 0.82;
+      .col-aux {
+        margin-left: auto;
+        font-size: clamp(0.54rem, 1.7cqi, 0.68rem);
+        font-weight: 500;
+        opacity: 0.78;
         white-space: nowrap;
-        line-height: 1;
-        margin-top: 2px;
+        font-variant-numeric: tabular-nums;
       }
 
+      /* Big Typographic Power Reading */
+      .col-reading {
+        margin-top: clamp(1px, 0.5cqi, 4px);
+        min-width: 0;
+      }
+      .power-big {
+        font-size: clamp(1.35rem, 5.6cqi, 2.35rem);
+        font-weight: 200;
+        line-height: 1.02;
+        letter-spacing: -0.5px;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+        text-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+      }
+      .power-big .unit {
+        font-size: clamp(0.7rem, 2.5cqi, 1.1rem);
+        font-weight: 300;
+        opacity: 0.78;
+        margin-left: 3px;
+        vertical-align: baseline;
+      }
+
+      /* Mini Progress / Source Split Bars */
+      .mini-bar-row {
+        margin-top: clamp(3px, 0.8cqi, 6px);
+      }
+      .mini-bar {
+        position: relative;
+        width: 100%;
+        height: 4px;
+        border-radius: 2px;
+        background: rgba(255, 255, 255, 0.16);
+        overflow: hidden;
+        display: flex;
+      }
+      .mini-bar-fill {
+        height: 100%;
+        border-radius: 2px;
+        transition: width 0.5s ease;
+      }
+      .solar-fill  { background: #ffd56b; }
+      .import-fill { background: #b49cff; }
+      .export-fill { background: #7cb5ff; }
+      .split-seg {
+        height: 100%;
+        transition: width 0.5s ease;
+      }
+      .seg-solar { background: #ffd56b; }
+      .seg-batt  { background: #5be3d8; }
+      .seg-grid  { background: #b49cff; }
+
+      .col-meta {
+        margin-top: clamp(2px, 0.6cqi, 5px);
+        min-width: 0;
+      }
+      .meta-pair {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 6px;
+        font-size: clamp(0.55rem, 1.75cqi, 0.72rem);
+        line-height: 1.15;
+        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+      }
+      .meta-key {
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+        opacity: 0.65;
+        flex: 0 0 auto;
+      }
+      .meta-val {
+        font-weight: 400;
+        opacity: 0.92;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* 24h Sparkline Tile inside each column */
+      .stat-chart-wrap {
+        margin-top: clamp(4px, 1cqi, 8px);
+        background: rgba(0, 0, 0, 0.24);
+        border-radius: 10px;
+        padding: 5px 8px 4px;
+        backdrop-filter: blur(4px);
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+      }
       .stat-chart {
         width: 100%;
-        height: 30px;
-        margin-top: 5px;
-        margin-bottom: 5px;
+        height: clamp(24px, 5.5cqi, 34px);
+        position: relative;
       }
-      .stat-chart .stat-chart-canvas {
+      .stat-chart-canvas {
         width: 100%;
         height: 100%;
         display: block;
       }
-      
-      .stat-label {
-        font-size: clamp(0.56rem, 1.8cqi, 0.7rem);
-        font-weight: 400;
+      .chart-scale {
+        display: flex;
+        justify-content: space-between;
+        font-size: clamp(0.5rem, 1.55cqi, 0.65rem);
+        font-weight: 500;
         opacity: 0.72;
-        margin-top: 4px;
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
+        line-height: 1.1;
+        font-variant-numeric: tabular-nums;
       }
-      .chip-label {
-        margin-top: 0;
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-        font-weight: 400;
-        opacity: 0.72;
+      .chart-scale span {
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
       }
-
-      /* Battery Section */
-      .battery-section {
-        background: rgba(0, 0, 0, 0.2);
-        border: none;
-        border-radius: 12px;
-        padding: 8px 10px;
-        margin-top: auto;
-        flex: 0 0 auto;
-        backdrop-filter: blur(4px);
+      .stat-chart-empty {
+        margin-top: 6px;
+        height: 36px;
+        border-radius: 10px;
+        background: rgba(0, 0, 0, 0.18);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.65rem;
+        opacity: 0.6;
       }
-      .batt-info {
+
+      /* Battery Control Chip (matches SimpleClimateCard .targets style) */
+      .battery-chip {
+        display: flex;
+        align-items: center;
+        gap: clamp(8px, 2cqi, 14px);
+        background: rgba(0, 0, 0, 0.26);
+        border-radius: 16px;
+        padding: 7px clamp(10px, 2.8cqi, 14px);
+        backdrop-filter: blur(4px);
+        flex: 0 0 auto;
+        min-width: 0;
+      }
+      .battery-chip.interactive {
+        cursor: pointer;
+      }
+      .batt-left {
         display: flex;
         align-items: center;
         gap: 8px;
-        margin-bottom: 6px;
-        font-size: 0.9rem;
+        flex: 0 0 auto;
+      }
+      .batt-icon {
+        --mdc-icon-size: clamp(18px, 3.4cqi, 22px);
+        width: clamp(18px, 3.4cqi, 22px);
+        height: clamp(18px, 3.4cqi, 22px);
+        flex: 0 0 auto;
+      }
+      .batt-soc-group {
+        display: flex;
+        flex-direction: column;
+        line-height: 1.1;
+      }
+      .batt-soc {
+        font-size: clamp(0.85rem, 2.8cqi, 1.1rem);
         font-weight: 400;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
       }
-      .batt-icon svg { width: 16px; height: 16px; opacity: 0.8; }
-      .batt-power {
-        margin-left: auto;
-        font-weight: 300;
+      .batt-unit {
+        font-size: 0.75em;
         opacity: 0.8;
-        font-size: 0.85rem;
+        margin-left: 1px;
       }
-      .batt-state {
-        font-size: clamp(0.6rem, 2cqi, 0.75rem);
-        opacity: 0.6;
-        text-transform: uppercase;
-        font-weight: 500;
+      .batt-cap {
+        font-size: clamp(0.52rem, 1.6cqi, 0.66rem);
+        opacity: 0.68;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
       }
 
-      .batt-bar-bg {
+      .divider {
+        width: 1px;
+        height: 26px;
+        flex: 0 0 auto;
+        background: linear-gradient(
+          to bottom,
+          rgba(255, 255, 255, 0.04),
+          rgba(255, 255, 255, 0.28) 30%,
+          rgba(255, 255, 255, 0.28) 78%,
+          rgba(255, 255, 255, 0.04)
+        );
+      }
+
+      .batt-middle {
+        flex: 1 1 auto;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+      }
+      .batt-bar-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        font-size: clamp(0.58rem, 1.85cqi, 0.74rem);
+        line-height: 1.1;
+      }
+      .batt-state-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-weight: 500;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .batt-eta {
+        opacity: 0.78;
+        font-weight: 400;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
+      .batt-bar-track {
         width: 100%;
-        height: 6px;
-        background: rgba(255,255,255,0.1);
+        height: 5px;
+        background: rgba(255, 255, 255, 0.16);
         border-radius: 3px;
         overflow: hidden;
       }
       .batt-bar-fill {
         height: 100%;
-        background-color: white;
         border-radius: 3px;
         transition: width 0.5s ease;
       }
 
-      /* Tiny Mode */
-      ha-card.tiny .content {
-        padding: 8px;
+      .batt-right {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        flex: 0 0 auto;
+        line-height: 1.15;
+      }
+      .batt-power-label {
+        font-size: clamp(0.5rem, 1.6cqi, 0.64rem);
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+        opacity: 0.68;
+        white-space: nowrap;
+      }
+      .batt-power-val {
+        font-size: clamp(0.75rem, 2.3cqi, 0.95rem);
+        font-weight: 400;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .active-pulse {
+        filter: drop-shadow(0 0 4px rgba(255, 213, 107, 0.55));
+      }
+
+      /* Small & Tiny Modes */
+      ha-card.small .container {
+        padding: 10px 14px;
+        gap: 6px;
+      }
+      ha-card.tiny .container {
+        padding: 8px 12px;
         justify-content: center;
-        align-items: center;
-        position: relative;
       }
-      
-      ha-card.tiny .main-stats {
-        margin: 0;
-        width: 100%;
-        display: flex; 
-        align-items: center;
-        justify-content: space-evenly;
-        flex-direction: row;
-        gap: 4px;
+      ha-card.tiny .power-big {
+        font-size: clamp(1rem, 5cqi, 1.35rem);
       }
-      
-      ha-card.tiny .stat-block {
-          flex: 0 1 auto;
-          margin: 0;
-          opacity: 0.9;
-          transform: none;
-          display: flex;
-          flex-direction: row;
-          align-items: center;
-      }
-
-      ha-card.tiny .stat-chip {
-        padding: 6px 8px;
-        border-radius: 10px;
-      }
-      
-      /* Specific override for Tiny Home to not be special */
-      ha-card.tiny .stat-block.home {
-        transform: none;
-        flex: 0 1 auto;
-      }
-
-      ha-card.tiny .icon-circle {
-        width: 22px; height: 22px;
-        margin-bottom: 2px;
-        background: transparent;
-      }
-      ha-card.tiny .icon-circle svg { width: 14px; height: 14px; }
-      
-      ha-card.tiny .stat-value {
-        font-size: 0.85rem; 
-        font-weight: 600;
-        line-height: 1;
-      }
-      ha-card.tiny .stat-value.big {
-        font-size: 0.9rem;
-        margin: 0;
-      }
-
-      /* Small Mode */
-      ha-card.small .content { 
-        padding: 8px 12px; 
-      }
-      ha-card.small .header { margin-bottom: 4px; }
-      ha-card.small .title { font-size: 0.95rem; }
-      
-      ha-card.small .main-stats {
-        justify-content: space-between;
-        align-items: stretch;
-        margin-bottom: 0;
-        flex-grow: 1;
-        gap: 8px;
-      }
-      
-      ha-card.small .stat-block {
-         transform: none !important;
-         opacity: 0.9;
-         display: flex;
-        flex-direction: row;
-        align-items: stretch;
-      }
-      
-      ha-card.small .stat-block.home {
-         flex: 1;
-         transform: none; /* Flatten hierarchy */
-      }
-      
-      /* Equalize icons in Small Mode */
-      ha-card.small .icon-circle { width: 32px; height: 32px; margin-bottom: 4px; }
-      ha-card.small .home-icon { width: 32px; height: 32px; } 
-      ha-card.small .icon-circle svg { width: 18px; height: 18px; }
-      ha-card.small .icon-circle.mini { width: 20px; height: 20px; margin-bottom: 0; }
-      ha-card.small .icon-circle.mini svg { width: 13px; height: 13px; }
-      ha-card.small .home-icon.mini { width: 20px; height: 20px; }
-      ha-card.small .home-icon.mini svg { width: 13px; height: 13px; }
-      
-      ha-card.small .stat-value { font-size: 0.9rem; }
-      ha-card.small .stat-value.big { font-size: 0.9rem; margin-bottom: 0; }
-      ha-card.small .stat-label { font-size: 0.75rem; margin-top: 2px; }
-      ha-card.small .stat-chart { display: none; }
-      ha-card.small .stat-detail { font-size: 0.65rem; }
-      ha-card.small .stat-chip { border-radius: 12px; padding: 8px; }
     `;
   }
 }
@@ -1434,29 +1796,45 @@ export class EnergyFlowCardEditor extends LitElement {
     };
   }
 
-  setConfig(config: EnergyFlowCardConfig) { this._config = config; }
-  _valueChanged(ev: CustomEvent) { 
-      this.dispatchEvent(new CustomEvent("config-changed", { detail: { config: { ...this._config, ...ev.detail.value } }, bubbles: true, composed: true })); 
+  setConfig(config: EnergyFlowCardConfig) {
+    this._config = config;
   }
+
+  _valueChanged(ev: CustomEvent) {
+    this.dispatchEvent(
+      new CustomEvent("config-changed", {
+        detail: { config: { ...this._config, ...ev.detail.value } },
+        bubbles: true,
+        composed: true,
+      })
+    );
+  }
+
   render() {
     if (!this.hass || !this._config) return html``;
     const schema = [
       { name: "title", label: "Titel", selector: { text: {} } },
-      { name: "solar_entity", label: "Solar Leistung", selector: { entity: { domain: "sensor" } } },
-      { name: "solar_today_energy_entity", label: "Solar Erzeugt heute (kWh, Opt)", selector: { entity: { domain: "sensor" } } },
-      { name: "solar_total_energy_entity", label: "Solar Gesamtzähler (Opt, seit 0 Uhr berechnen)", selector: { entity: { domain: "sensor" } } },
-      { name: "solar_expected_energy_entity", label: "Solar Erwartet heute (kWh, Opt)", selector: { entity: { domain: "sensor" } } },
-      { name: "solar_remaining_energy_entity", label: "Solar Rest heute (kWh, Opt)", selector: { entity: { domain: "sensor" } } },
-      { name: "grid_entity", label: "Netz Leistung", selector: { entity: { domain: "sensor" } } },
-      { name: "battery_entity", label: "Batterie Leistung (Opt)", selector: { entity: { domain: "sensor" } } },
-      { name: "battery_soc_entity", label: "Batterie Stand % (Opt)", selector: { entity: { domain: "sensor" } } },
-      { name: "home_entity", label: "Haus Verbrauch (Opt)", selector: { entity: { domain: "sensor" } } },
-      { name: "inverted_grid", label: "Invertiere Grid (+ ist Export)", selector: { boolean: {} } },
-      { name: "inverted_battery", label: "Invertiere Batt (+ ist Laden)", selector: { boolean: {} } }
+      { name: "solar_entity", label: "Solar Leistung (W / kW)", selector: { entity: { domain: "sensor" } } },
+      { name: "solar_today_energy_entity", label: "Solar Erzeugt heute (kWh, optional)", selector: { entity: { domain: "sensor" } } },
+      { name: "solar_total_energy_entity", label: "Solar Gesamtzähler (optional, berechnet heute ab 0 Uhr)", selector: { entity: { domain: "sensor" } } },
+      { name: "solar_expected_energy_entity", label: "Solar Prognose heute (kWh, optional)", selector: { entity: { domain: "sensor" } } },
+      { name: "solar_remaining_energy_entity", label: "Solar Prognose Rest heute (kWh, optional)", selector: { entity: { domain: "sensor" } } },
+      { name: "home_entity", label: "Haus Verbrauch (optional, sonst berechnet)", selector: { entity: { domain: "sensor" } } },
+      { name: "grid_entity", label: "Netz Leistung kombiniert (+ Bezug / - Einspeisung)", selector: { entity: { domain: "sensor" } } },
+      { name: "grid_import_entity", label: "Netz Bezug separat (optional, falls kein kombinierter Sensor)", selector: { entity: { domain: "sensor" } } },
+      { name: "grid_export_entity", label: "Netz Einspeisung separat (optional)", selector: { entity: { domain: "sensor" } } },
+      { name: "battery_entity", label: "Batterie Leistung (optional, + Entladen / - Laden)", selector: { entity: { domain: "sensor" } } },
+      { name: "battery_soc_entity", label: "Batterie Ladestand % (optional)", selector: { entity: { domain: "sensor" } } },
+      { name: "battery_capacity_entity", label: "Batterie Kapazität Sensor (Wh / kWh, optional)", selector: { entity: { domain: "sensor" } } },
+      { name: "autarky_entity", label: "Autarkiegrad % (optional)", selector: { entity: { domain: "sensor" } } },
+      { name: "self_consumption_entity", label: "Eigenverbrauch % (optional)", selector: { entity: { domain: "sensor" } } },
+      { name: "inverted_grid", label: "Netz-Vorzeichen umkehren (aktivieren wenn + Einspeisung ist)", selector: { boolean: {} } },
+      { name: "inverted_battery", label: "Batterie-Vorzeichen umkehren (aktivieren wenn + Laden ist)", selector: { boolean: {} } },
     ];
-    return html`<ha-form .hass=${this.hass} .data=${this._config} .schema=${schema} .computeLabel=${(s: any)=>s.label} @value-changed=${this._valueChanged}></ha-form>`;
+    return html`<ha-form .hass=${this.hass} .data=${this._config} .schema=${schema} .computeLabel=${(s: any) => s.label} @value-changed=${this._valueChanged}></ha-form>`;
   }
 }
+
 if (!customElements.get("slick-energy-flow-card-editor")) {
   customElements.define("slick-energy-flow-card-editor", EnergyFlowCardEditor);
 }

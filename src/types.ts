@@ -196,6 +196,8 @@ export interface EnergyFlowCardConfig extends LovelaceCardConfig {
   solar_remaining_energy_entity?: string;
   battery_entity?: string;
   battery_soc_entity?: string;
+  battery_capacity_entity?: string;
+  battery_capacity_kwh?: number;
   home_entity?: string;
   autarky_entity?: string;     // New
   self_consumption_entity?: string; // New

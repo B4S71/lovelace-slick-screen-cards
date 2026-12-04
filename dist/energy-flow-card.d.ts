@@ -1,11 +1,11 @@
 /**
  * Energy Flow Card
- * @version 0.2.0
+ * @version 0.3.0
  */
 import { LitElement, type PropertyValues } from 'lit';
 import type { HomeAssistant, EnergyFlowCardConfig } from './types';
 declare module 'chart.js' {
-    interface PluginOptionsByType {
+    interface PluginOptionsByType<TType> {
         zeroLine?: {
             enabled?: boolean;
         };
@@ -23,6 +23,12 @@ export declare class EnergyFlowCard extends LitElement {
     private _solarTodayFromTotalCache;
     private _solarTodayFromTotalFetchInFlight;
     private _solarTodayFromTotalCacheMs;
+    private _lastValidStates;
+    private _discoveredCapacityEntity;
+    private _discoveryAttempted;
+    private _resizeObserver?;
+    private _width;
+    private _height;
     static get properties(): {
         hass: {
             attribute: boolean;
@@ -42,29 +48,39 @@ export declare class EnergyFlowCard extends LitElement {
         battery_soc_entity: string;
         home_entity: string;
     };
+    getCardSize(): number;
+    getLayoutOptions(): {
+        grid_rows: number;
+        grid_columns: number;
+        grid_min_rows: number;
+        grid_min_columns: number;
+    };
     setConfig(config: EnergyFlowCardConfig): void;
-    private _cachedGradients;
-    private _activeIndex;
-    private _displayedGradientKey;
-    private _lastValidStates;
-    private _resizeObserver?;
-    private _width;
-    private _height;
     connectedCallback(): void;
     disconnectedCallback(): void;
     protected shouldUpdate(changedProps: PropertyValues): boolean;
     protected updated(): void;
-    private _getState;
-    private _formatEnergy;
+    private _layoutMode;
+    private _convertPowerToWatts;
     private _convertEnergyToKwh;
+    private _getState;
+    private _getPowerInWatts;
+    private _numericState;
     private _getEntityEnergyInKwh;
+    private _formatEnergy;
+    private _formatPowerParts;
+    private _formatPower;
+    private _formatDuration;
+    private _resolveBatteryCapacityKwh;
     private _isSolarTodayFromTotalFresh;
     private _ensureSolarTodayFromTotal;
-    private _getSolarEnergySummary;
+    private _getSolarEnergyNumbers;
     private _getNumericAttribute;
     private _getGraphCacheKey;
     private _isGraphFresh;
-    private _downsamplePoints;
+    private _entryTime;
+    /** Step-hold resample onto an evenly spaced time grid so the 24h x-axis is linear in time */
+    private _resamplePoints;
     private _smoothSeries;
     private _getChartPalette;
     private _syncPowerCharts;
@@ -74,18 +90,13 @@ export declare class EnergyFlowCard extends LitElement {
     private _handleEntityKeyDown;
     private _getGridDetailEntity;
     private _getBatteryDetailEntity;
-    private _formatPower;
     private _clamp;
-    private _mixHexColors;
-    private _withAlpha;
     private _getLogarithmicPowerRatio;
-    private _getSolarPowerRatio;
-    private _getNeutralEnergyColor;
-    private _buildBackgroundGradient;
     private _getFlowMode;
-    private _getFlowModeColor;
-    private _getFlowModeLabel;
-    render(): import("lit-html").TemplateResult<1>;
+    private _getFlowStatusText;
+    private _renderSurface;
+    private _renderValueBig;
+    render(): import("lit").TemplateResult<1>;
     static get styles(): import("lit").CSSResult;
 }
 export declare class EnergyFlowCardEditor extends LitElement {
@@ -101,6 +112,6 @@ export declare class EnergyFlowCardEditor extends LitElement {
     };
     setConfig(config: EnergyFlowCardConfig): void;
     _valueChanged(ev: CustomEvent): void;
-    render(): import("lit-html").TemplateResult<1>;
+    render(): import("lit").TemplateResult<1>;
 }
 //# sourceMappingURL=energy-flow-card.d.ts.map
