@@ -280,6 +280,8 @@ export interface EntityBadgeConfig {
   inactive_color?: string;
   /** Use the entity_picture instead of the icon (default: true) */
   show_picture?: boolean;
+  /** Derive playing badge color from media_player album cover (default: true) */
+  use_art_colors?: boolean;
   /** Show compact label + status pill beside the icon (default: inherits card show_status / true) */
   show_status?: boolean;
   /** Optional secondary entity for status text */

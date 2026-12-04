@@ -9,6 +9,7 @@ export declare class NotificationBadgeCard extends LitElement {
     config: NotificationBadgeCardConfig;
     private _entityIds;
     private _dayTick;
+    private _artTick;
     private _midnightTimer?;
     static get properties(): {
         hass: {
@@ -18,6 +19,9 @@ export declare class NotificationBadgeCard extends LitElement {
             state: boolean;
         };
         _dayTick: {
+            state: boolean;
+        };
+        _artTick: {
             state: boolean;
         };
     };
@@ -47,6 +51,7 @@ export declare class NotificationBadgeCard extends LitElement {
     private _handleCalendarTap;
     private _handleBadgeKeyDown;
     private _resolveDoorLockStatus;
+    private _ensureArtColor;
     private _resolveEntityMeta;
     render(): import("lit").TemplateResult<1>;
     static styles: import("lit").CSSResult;
