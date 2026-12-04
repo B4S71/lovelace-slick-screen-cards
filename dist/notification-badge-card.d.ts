@@ -1,6 +1,6 @@
 /**
  * Notification Badge Card
- * @version 0.3.0
+ * @version 0.4.0
  */
 import { LitElement, type PropertyValues } from 'lit';
 import type { HomeAssistant, NotificationBadgeCardConfig } from './types';
@@ -24,6 +24,12 @@ export declare class NotificationBadgeCard extends LitElement {
     static getConfigElement(): HTMLElement;
     static getStubConfig(): NotificationBadgeCardConfig;
     getCardSize(): number;
+    getGridOptions(): {
+        rows: number;
+        columns: number;
+        min_rows: number;
+        min_columns: number;
+    };
     getLayoutOptions(): {
         grid_rows: number;
         grid_columns: number;
@@ -40,6 +46,8 @@ export declare class NotificationBadgeCard extends LitElement {
     private _handleEntityTap;
     private _handleCalendarTap;
     private _handleBadgeKeyDown;
+    private _resolveDoorLockStatus;
+    private _resolveEntityMeta;
     render(): import("lit").TemplateResult<1>;
     static styles: import("lit").CSSResult;
 }

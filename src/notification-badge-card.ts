@@ -1,16 +1,18 @@
 /**
  * Notification Badge Card
- * @version 0.3.0
+ * @version 0.4.0
  */
 
 import { LitElement, html, css, type PropertyValues } from 'lit';
 import type {
   HomeAssistant,
+  HassEntity,
+  EntityBadgeConfig,
   NotificationBadgeCardConfig,
 } from './types';
 import { collectConfigEntityIds, hasRelevantChange } from './hass-utils';
 
-const CARD_VERSION = "0.3.0";
+const CARD_VERSION = "0.4.0";
 
 console.info(
   `%c NOTIFICATION-BADGE-CARD %c ${CARD_VERSION} `,
@@ -18,17 +20,38 @@ console.info(
   'color: #e91e63; background: white; font-weight: 700;'
 );
 
+type BadgeTone = 'neutral' | 'good' | 'warn' | 'bad' | 'accent';
+
 interface RenderedBadge {
   kind: 'calendar' | 'entity';
   entity: string;
   icon: string;
-  label: string;
-  color: string;
+  /** Short uppercase category label (e.g. HAUSTÜR, MUSIK, POST, MÜLL) */
+  topLabel: string;
+  /** Concise live status text (e.g. Gesperrt, Offen, Entriegelt, Spielt, Bio) */
+  statusText: string;
+  /** Compact corner pill count (used in icon-only circle mode for calendars) */
+  countLabel: string;
+  /** Main icon disc color */
+  iconBg: string;
+  /** Semantic status dot color (undefined = no dot) */
+  dotColor?: string;
+  /** Visual severity tone for pill border & tint */
+  tone: BadgeTone;
   active: boolean;
+  showPill: boolean;
   title: string;
   entityPicture: string | null;
   tapAction?: Record<string, unknown>;
 }
+
+const TONE_DOT_COLORS: Record<BadgeTone, string | undefined> = {
+  neutral: undefined,
+  good: '#8fe3b0',
+  warn: '#ffd56b',
+  bad: '#ff8a7a',
+  accent: '#7cb5ff',
+};
 
 /** Parse ISO date / datetime string into local calendar Y/M/D without UTC shift on date-only strings. */
 function parseLocalCalendarDate(raw: string): { y: number; m: number; d: number } | null {
@@ -58,6 +81,13 @@ function getDaysUntil(dateStr: string, now: Date): number | null {
   return Math.round((targetUtc - todayUtc) / 86400000);
 }
 
+function shortFriendlyLabel(entityId: string, stateObj?: HassEntity): string {
+  const raw = String(stateObj?.attributes?.friendly_name || entityId.replace(/^[^.]+\./, '').replace(/_/g, ' ')).trim();
+  if (!raw) return '';
+  const firstPart = raw.split(/\s*[-–·:]\s*/)[0].trim();
+  return firstPart.length > 14 ? `${firstPart.slice(0, 13)}…` : firstPart;
+}
+
 export class NotificationBadgeCard extends LitElement {
   hass!: HomeAssistant;
   config!: NotificationBadgeCardConfig;
@@ -85,6 +115,7 @@ export class NotificationBadgeCard extends LitElement {
       entities: [],
       align: "end",
       size: 38,
+      show_status: true,
     };
   }
 
@@ -92,12 +123,21 @@ export class NotificationBadgeCard extends LitElement {
     return 1;
   }
 
+  getGridOptions() {
+    return {
+      rows: 1,
+      columns: 6,
+      min_rows: 1,
+      min_columns: 2,
+    };
+  }
+
   getLayoutOptions() {
     return {
       grid_rows: 1,
-      grid_columns: 6,
+      grid_columns: 2,
       grid_min_rows: 1,
-      grid_min_columns: 2,
+      grid_min_columns: 1,
     };
   }
 
@@ -107,6 +147,7 @@ export class NotificationBadgeCard extends LitElement {
     const newConfig: NotificationBadgeCardConfig = {
       align: 'end',
       size: 38,
+      show_status: true,
       ...config,
     };
 
@@ -199,10 +240,217 @@ export class NotificationBadgeCard extends LitElement {
     }
   }
 
+  // --- SMART STATUS & DOOR/LOCK RESOLVER ---
+
+  private _resolveDoorLockStatus(
+    doorObj: HassEntity | undefined,
+    lockObj: HassEntity | undefined,
+    isDe: boolean
+  ): { statusText: string; tone: BadgeTone; iconOverride?: string; bgOverride?: string } {
+    const doorOpen = doorObj?.state === 'on' || lockObj?.state === 'open';
+    const doorKnown = doorObj && doorObj.state !== 'unknown' && doorObj.state !== 'unavailable';
+    const lockState = lockObj?.state;
+
+    // 1. Door open always has highest visual priority
+    if (doorOpen) {
+      return {
+        statusText: isDe ? 'Offen' : 'Open',
+        tone: 'bad',
+        bgOverride: '#cf3c32',
+      };
+    }
+
+    // 2. Lock state (when door is closed or no separate door sensor)
+    if (lockState === 'jammed') {
+      return {
+        statusText: isDe ? 'Blockiert' : 'Jammed',
+        tone: 'bad',
+        bgOverride: '#cf3c32',
+      };
+    }
+    if (lockState === 'unlocking' || lockState === 'locking') {
+      return {
+        statusText: lockState === 'locking'
+          ? (isDe ? 'Sperrt…' : 'Locking…')
+          : (isDe ? 'Öffnet…' : 'Unlocking…'),
+        tone: 'warn',
+      };
+    }
+    if (lockState === 'unlocked') {
+      return {
+        statusText: doorKnown
+          ? (isDe ? 'Zu · Entriegelt' : 'Closed · Unlocked')
+          : (isDe ? 'Entriegelt' : 'Unlocked'),
+        tone: 'warn',
+        bgOverride: '#c77d24',
+      };
+    }
+    if (lockState === 'locked') {
+      return {
+        statusText: isDe ? 'Gesperrt' : 'Locked',
+        tone: 'good',
+      };
+    }
+
+    // 3. Only door sensor available
+    if (doorKnown) {
+      return {
+        statusText: isDe ? 'Geschlossen' : 'Closed',
+        tone: 'good',
+      };
+    }
+
+    return {
+      statusText: isDe ? 'Unbekannt' : 'Unknown',
+      tone: 'neutral',
+    };
+  }
+
+  private _resolveEntityMeta(
+    ent: EntityBadgeConfig,
+    stateObj: HassEntity,
+    isActive: boolean,
+    isDe: boolean
+  ): { topLabel: string; statusText: string; tone: BadgeTone; iconBg: string } {
+    const domain = ent.entity.split('.')[0];
+    const defaultActiveBg = ent.color || '#ff9f2e';
+    const defaultInactiveBg = ent.inactive_color || 'rgba(42, 58, 74, 0.72)';
+    const baseIconBg = isActive ? defaultActiveBg : defaultInactiveBg;
+
+    // A) Combined Front-Door / Lock+Contact status (e.g. Doorbell + lock.haustuere + binary_sensor.haustuere_door_sensor)
+    const doorObj = ent.door_entity
+      ? this.hass.states[ent.door_entity]
+      : (domain === 'binary_sensor' && stateObj.attributes?.device_class === 'door' ? stateObj : undefined);
+    const lockObj = ent.lock_entity
+      ? this.hass.states[ent.lock_entity]
+      : (domain === 'lock' ? stateObj : undefined);
+
+    if (doorObj || lockObj) {
+      const doorRes = this._resolveDoorLockStatus(doorObj, lockObj, isDe);
+      const topLabel = ent.label
+        || (domain === 'event' ? (isDe ? 'Haustür' : 'Front door') : shortFriendlyLabel(ent.entity, lockObj || doorObj || stateObj));
+      return {
+        topLabel,
+        statusText: doorRes.statusText,
+        tone: doorRes.tone,
+        iconBg: doorRes.bgOverride || (ent.color || defaultActiveBg),
+      };
+    }
+
+    // B) Optional secondary status_entity
+    const statusObj = ent.status_entity ? this.hass.states[ent.status_entity] : stateObj;
+    const statusDomain = (ent.status_entity || ent.entity).split('.')[0];
+    const rawState = statusObj?.state || 'unknown';
+
+    // C) Media Player
+    if (statusDomain === 'media_player') {
+      const topLabel = ent.label || (isDe ? 'Musik' : 'Media');
+      const mediaTitle = typeof statusObj?.attributes?.media_title === 'string'
+        ? statusObj.attributes.media_title.trim()
+        : '';
+      if (rawState === 'playing') {
+        return {
+          topLabel,
+          statusText: mediaTitle || (isDe ? 'Spielt' : 'Playing'),
+          tone: 'good',
+          iconBg: defaultActiveBg,
+        };
+      }
+      if (rawState === 'paused') {
+        return {
+          topLabel,
+          statusText: mediaTitle || (isDe ? 'Pausiert' : 'Paused'),
+          tone: 'warn',
+          iconBg: baseIconBg,
+        };
+      }
+      return {
+        topLabel,
+        statusText: rawState === 'off' ? (isDe ? 'Aus' : 'Off') : (isDe ? 'Bereit' : 'Idle'),
+        tone: 'neutral',
+        iconBg: baseIconBg,
+      };
+    }
+
+    // D) Doorbell / Event entity without door/lock link
+    if (statusDomain === 'event') {
+      const topLabel = ent.label || (isDe ? 'Klingel' : 'Doorbell');
+      const ts = new Date(rawState);
+      if (!Number.isNaN(ts.getTime())) {
+        const diffMin = Math.floor((Date.now() - ts.getTime()) / 60000);
+        const timeStr = ts.toLocaleTimeString(this.hass.language || 'de-DE', { hour: '2-digit', minute: '2-digit' });
+        return {
+          topLabel,
+          statusText: diffMin < 2 ? (isDe ? 'Klingelt!' : 'Ringing!') : timeStr,
+          tone: diffMin < 2 ? 'warn' : 'accent',
+          iconBg: ent.color || defaultActiveBg,
+        };
+      }
+      return {
+        topLabel,
+        statusText: isDe ? 'Live' : 'Live',
+        tone: 'accent',
+        iconBg: ent.color || defaultActiveBg,
+      };
+    }
+
+    // E) Input Boolean / Mailbox / Alert Switches
+    if (statusDomain === 'input_boolean' || statusDomain === 'switch') {
+      const isMail = ent.entity.includes('mail') || ent.entity.includes('post') || ent.icon === 'mdi:mailbox';
+      const topLabel = ent.label || (isMail ? (isDe ? 'Post' : 'Mail') : shortFriendlyLabel(ent.entity, stateObj));
+      return {
+        topLabel,
+        statusText: isActive
+          ? (isMail ? (isDe ? 'Neue Post' : 'New mail') : (isDe ? 'Aktiv' : 'On'))
+          : (isDe ? 'Aus' : 'Off'),
+        tone: isActive ? 'warn' : 'neutral',
+        iconBg: baseIconBg,
+      };
+    }
+
+    // F) Binary Sensor
+    if (statusDomain === 'binary_sensor') {
+      const dc = String(statusObj?.attributes?.device_class || '');
+      const topLabel = ent.label || shortFriendlyLabel(ent.entity, stateObj);
+      let statusText: string;
+      if (dc === 'window' || dc === 'opening' || dc === 'garage_door') {
+        statusText = isActive ? (isDe ? 'Offen' : 'Open') : (isDe ? 'Zu' : 'Closed');
+      } else if (dc === 'motion' || dc === 'occupancy' || dc === 'presence') {
+        statusText = isActive ? (isDe ? 'Erkannt' : 'Detected') : (isDe ? 'Frei' : 'Clear');
+      } else {
+        statusText = isActive ? (isDe ? 'Aktiv' : 'On') : (isDe ? 'OK' : 'Off');
+      }
+      return {
+        topLabel,
+        statusText,
+        tone: isActive ? 'warn' : 'good',
+        iconBg: baseIconBg,
+      };
+    }
+
+    // G) Generic Sensor / Fallback
+    const unit = statusObj?.attributes?.unit_of_measurement;
+    const localized = typeof this.hass?.localize === 'function'
+      ? this.hass.localize(`component.${statusDomain}.entity_component._.state.${rawState}`)
+      : '';
+    const statusText = unit
+      ? `${rawState} ${unit}`
+      : (localized || (isActive ? (isDe ? 'Aktiv' : 'Active') : rawState));
+
+    return {
+      topLabel: ent.label || shortFriendlyLabel(ent.entity, stateObj),
+      statusText,
+      tone: isActive ? 'accent' : 'neutral',
+      iconBg: baseIconBg,
+    };
+  }
+
   render() {
     if (!this.config || !this.hass) return html``;
 
     const now = new Date();
+    const isDe = (this.hass.language || navigator.language || 'de').toLowerCase().startsWith('de');
+    const cardShowStatus = this.config.show_status !== false;
     const calendarBadges: RenderedBadge[] = [];
     const entityBadges: RenderedBadge[] = [];
 
@@ -218,7 +466,6 @@ export class NotificationBadgeCard extends LitElement {
         let daysUntil = getDaysUntil(startTime, now);
         if (daysUntil === null) continue;
 
-        // If an event started earlier but end_time is still today or in the future, treat as ongoing (0 days)
         if (daysUntil < 0 && typeof stateObj.attributes?.end_time === 'string') {
           const endMs = new Date(stateObj.attributes.end_time).getTime();
           if (Number.isFinite(endMs) && endMs > now.getTime()) {
@@ -228,7 +475,7 @@ export class NotificationBadgeCard extends LitElement {
 
         const limit = cal.days ?? 7;
         if (daysUntil >= 0 && daysUntil <= limit) {
-          const message = String(stateObj.attributes?.message || '');
+          const message = String(stateObj.attributes?.message || '').trim();
           const messageLower = message.toLowerCase();
           let useColor = cal.color || 'var(--primary-color, #2c6c82)';
 
@@ -241,14 +488,27 @@ export class NotificationBadgeCard extends LitElement {
             }
           }
 
+          const daySuffix = daysUntil === 0
+            ? (isDe ? 'Heute' : 'Today')
+            : daysUntil === 1
+              ? (isDe ? 'Morgen' : 'Tomorrow')
+              : (isDe ? `in ${daysUntil}T` : `in ${daysUntil}d`);
+          const topLabel = cal.label || (cal.icon === 'mdi:trash-can' ? (isDe ? 'Müll' : 'Trash') : shortFriendlyLabel(cal.entity, stateObj));
+          const statusText = message ? (daysUntil === 0 ? message : `${message} · ${daysUntil}${isDe ? 'T' : 'd'}`) : daySuffix;
+
           calendarBadges.push({
             kind: 'calendar',
             entity: cal.entity,
             icon: cal.icon || 'mdi:calendar',
-            label: daysUntil === 0 ? '' : String(daysUntil),
-            color: useColor,
+            topLabel,
+            statusText,
+            countLabel: daysUntil === 0 ? '' : String(daysUntil),
+            iconBg: useColor,
+            dotColor: undefined,
+            tone: 'accent',
             active: true,
-            title: message || stateObj.attributes?.friendly_name || cal.entity,
+            showPill: cal.show_status ?? cardShowStatus,
+            title: `${message || topLabel} (${daySuffix})`,
             entityPicture: null,
           });
         }
@@ -266,17 +526,22 @@ export class NotificationBadgeCard extends LitElement {
         if (isActive || ent.always_show) {
           const pic = stateObj.attributes?.entity_picture;
           const isPicture = isActive && ent.show_picture !== false && typeof pic === 'string' && pic.trim() !== '';
+          const meta = this._resolveEntityMeta(ent, stateObj, isActive, isDe);
+
           entityBadges.push({
             kind: 'entity',
             entity: ent.entity,
             tapAction: ent.tap_action,
             icon: ent.icon || stateObj.attributes?.icon || 'mdi:alert-circle',
-            label: '',
-            color: isActive
-              ? (ent.color || '#ff9f2e')
-              : (ent.inactive_color || 'rgba(30, 42, 54, 0.52)'),
-            active: isActive,
-            title: stateObj.attributes?.friendly_name || ent.entity,
+            topLabel: meta.topLabel,
+            statusText: meta.statusText,
+            countLabel: '',
+            iconBg: meta.iconBg,
+            dotColor: TONE_DOT_COLORS[meta.tone],
+            tone: meta.tone,
+            active: isActive || meta.tone !== 'neutral',
+            showPill: ent.show_status ?? cardShowStatus,
+            title: `${meta.topLabel}: ${meta.statusText}`,
             entityPicture: isPicture ? pic : null,
           });
         }
@@ -289,20 +554,52 @@ export class NotificationBadgeCard extends LitElement {
       return html``;
     }
 
-    const size = Math.max(28, Math.min(64, Number(this.config.size) || 38));
-    const iconSize = Math.round(size * 0.56);
+    const size = Math.max(30, Math.min(64, Number(this.config.size) || 38));
+    const discSize = Math.max(24, size - 8);
+    const iconSize = Math.round(discSize * 0.62);
+    const circleIconSize = Math.round(size * 0.54);
     const align = this.config.align || 'end';
 
     return html`
-      <div class="badge-container align-${align}" style="--badge-size: ${size}px; --badge-icon-size: ${iconSize}px;">
-        ${badges.map((badge) => html`
+      <div
+        class="badge-container align-${align}"
+        style="--badge-size: ${size}px; --badge-disc-size: ${discSize}px; --badge-icon-size: ${iconSize}px; --circle-icon-size: ${circleIconSize}px;"
+      >
+        ${badges.map((badge) => badge.showPill ? html`
           <div
-            class="badge ${badge.kind} ${badge.active ? 'active' : 'inactive'} ${badge.entityPicture ? 'has-picture' : ''}"
-            style="background: ${badge.color};"
+            class="badge pill ${badge.kind} tone-${badge.tone} ${badge.active ? 'active' : 'inactive'}"
             role="button"
             tabindex="0"
             title="${badge.title}"
-            aria-label="${badge.title}${badge.label ? ` (${badge.label}d)` : ''}"
+            aria-label="${badge.title}"
+            @click=${(ev: Event) => badge.kind === 'calendar'
+              ? this._handleCalendarTap(badge.entity, ev)
+              : this._handleEntityTap(badge.entity, badge.tapAction, ev)}
+            @keydown=${(ev: KeyboardEvent) => this._handleBadgeKeyDown(ev, badge)}
+          >
+            <div class="icon-disc ${badge.entityPicture ? 'has-picture' : ''}" style="background: ${badge.iconBg};">
+              ${badge.entityPicture ? html`
+                <div class="badge-icon-img" style="background-image: url('${badge.entityPicture}')"></div>
+              ` : html`
+                <ha-icon icon="${badge.icon}"></ha-icon>
+              `}
+            </div>
+            <div class="pill-text">
+              ${badge.topLabel ? html`<span class="pill-top">${badge.topLabel}</span>` : ''}
+              <span class="pill-status">
+                ${badge.dotColor ? html`<span class="status-dot" style="background: ${badge.dotColor};"></span>` : ''}
+                <span class="pill-status-val">${badge.statusText}</span>
+              </span>
+            </div>
+          </div>
+        ` : html`
+          <div
+            class="badge circle ${badge.kind} tone-${badge.tone} ${badge.active ? 'active' : 'inactive'} ${badge.entityPicture ? 'has-picture' : ''}"
+            style="background: ${badge.iconBg};"
+            role="button"
+            tabindex="0"
+            title="${badge.title}"
+            aria-label="${badge.title}"
             @click=${(ev: Event) => badge.kind === 'calendar'
               ? this._handleCalendarTap(badge.entity, ev)
               : this._handleEntityTap(badge.entity, badge.tapAction, ev)}
@@ -313,8 +610,8 @@ export class NotificationBadgeCard extends LitElement {
             ` : html`
               <ha-icon icon="${badge.icon}"></ha-icon>
             `}
-
-            ${badge.label ? html`<div class="badge-label">${badge.label}</div>` : ''}
+            ${badge.countLabel ? html`<div class="badge-label">${badge.countLabel}</div>` : ''}
+            ${badge.dotColor && !badge.countLabel ? html`<span class="circle-dot" style="background: ${badge.dotColor};"></span>` : ''}
           </div>
         `)}
       </div>
@@ -332,7 +629,7 @@ export class NotificationBadgeCard extends LitElement {
       flex-wrap: nowrap;
       gap: 8px;
       align-items: center;
-      padding: 6px 8px;
+      padding: 4px 6px;
       height: 100%;
       box-sizing: border-box;
       overflow: visible;
@@ -347,50 +644,139 @@ export class NotificationBadgeCard extends LitElement {
       justify-content: flex-end;
     }
 
+    /* Shared interactive badge base */
     .badge {
       position: relative;
-      width: var(--badge-size, 38px);
-      height: var(--badge-size, 38px);
-      border-radius: 50%;
-      display: flex;
+      display: inline-flex;
       align-items: center;
-      justify-content: center;
       color: #ffffff;
       cursor: pointer;
       flex: 0 0 auto;
       box-sizing: border-box;
-      border: 1px solid rgba(255, 255, 255, 0.22);
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.22);
-      transition: transform 0.18s ease, filter 0.18s ease, opacity 0.25s ease, background-color 0.3s ease;
       user-select: none;
+      transition: transform 0.16s ease, filter 0.16s ease, border-color 0.3s ease, background-color 0.3s ease;
     }
-
     .badge:focus-visible {
       outline: 2px solid rgba(255, 255, 255, 0.85);
       outline-offset: 2px;
     }
-
-    .badge.inactive {
-      border-color: rgba(255, 255, 255, 0.14);
-      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
-      color: rgba(255, 255, 255, 0.62);
-    }
-
-    .badge.calendar {
-      opacity: 0.94;
-    }
-
-    .badge.has-picture {
-      padding: 0;
-      overflow: hidden;
-    }
-
     .badge:hover {
       filter: brightness(1.08);
     }
-
     .badge:active {
-      transform: scale(0.93);
+      transform: scale(0.95);
+    }
+
+    /* --- STATUS PILL MODE (Default) --- */
+    .badge.pill {
+      height: var(--badge-size, 38px);
+      border-radius: 999px;
+      padding: 3px 11px 3px 3px;
+      gap: 8px;
+      background: rgba(20, 30, 42, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+      max-width: 175px;
+    }
+    .badge.pill.tone-good {
+      border-color: rgba(143, 227, 176, 0.34);
+    }
+    .badge.pill.tone-warn {
+      background: rgba(54, 41, 24, 0.86);
+      border-color: rgba(255, 213, 107, 0.48);
+    }
+    .badge.pill.tone-bad {
+      background: rgba(74, 28, 32, 0.9);
+      border-color: rgba(255, 138, 122, 0.62);
+      box-shadow: 0 2px 10px rgba(207, 60, 50, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    }
+    .badge.pill.inactive {
+      background: rgba(20, 28, 38, 0.58);
+      border-color: rgba(255, 255, 255, 0.11);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
+    }
+
+    .icon-disc {
+      width: var(--badge-disc-size, 30px);
+      height: var(--badge-disc-size, 30px);
+      border-radius: 50%;
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-sizing: border-box;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+      overflow: hidden;
+    }
+    .badge.pill.inactive .icon-disc {
+      border-color: rgba(255, 255, 255, 0.12);
+      color: rgba(255, 255, 255, 0.72);
+    }
+
+    .pill-text {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      min-width: 0;
+      line-height: 1;
+      gap: 1px;
+    }
+    .pill-top {
+      font-size: 0.56rem;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: rgba(255, 255, 255, 0.64);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      line-height: 1.28;
+    }
+    .pill-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      min-width: 0;
+      font-size: 0.74rem;
+      font-weight: 500;
+      color: rgba(255, 255, 255, 0.96);
+      line-height: 1.1;
+      font-variant-numeric: tabular-nums;
+    }
+    .badge.pill.inactive .pill-status {
+      color: rgba(255, 255, 255, 0.76);
+    }
+    .pill-status-val {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .status-dot {
+      flex: 0 0 auto;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.28);
+    }
+
+    /* --- ICON-ONLY CIRCLE MODE (show_status: false) --- */
+    .badge.circle {
+      width: var(--badge-size, 38px);
+      height: var(--badge-size, 38px);
+      border-radius: 50%;
+      justify-content: center;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    }
+    .badge.circle.inactive {
+      border-color: rgba(255, 255, 255, 0.14);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
+      color: rgba(255, 255, 255, 0.68);
+    }
+    .badge.circle.has-picture {
+      padding: 0;
+      overflow: hidden;
     }
 
     .badge-icon-img {
@@ -424,12 +810,40 @@ export class NotificationBadgeCard extends LitElement {
       pointer-events: none;
     }
 
-    ha-icon {
-      --mdc-icon-size: var(--badge-icon-size, 21px);
-      width: var(--badge-icon-size, 21px);
-      height: var(--badge-icon-size, 21px);
+    .circle-dot {
+      position: absolute;
+      right: 0;
+      bottom: 0;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      box-sizing: border-box;
+      border: 2px solid #121820;
+      pointer-events: none;
+    }
+
+    /* Dead-center <ha-icon> regardless of HA default inline-block / line-height */
+    .icon-disc ha-icon {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      --mdc-icon-size: var(--badge-icon-size, 18px);
+      width: var(--badge-icon-size, 18px);
+      height: var(--badge-icon-size, 18px);
+      line-height: 0;
       color: currentColor;
-      filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.28));
+      filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.25));
+    }
+    .badge.circle ha-icon {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      --mdc-icon-size: var(--circle-icon-size, 20px);
+      width: var(--circle-icon-size, 20px);
+      height: var(--circle-icon-size, 20px);
+      line-height: 0;
+      color: currentColor;
+      filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.25));
     }
   `;
 }
@@ -463,6 +877,7 @@ export class NotificationBadgeCardEditor extends LitElement {
     if (!this.hass || !this._config) return html``;
 
     const schema = [
+      { name: "show_status", label: "Status-Text im Badge anzeigen (Pill-Modus)", selector: { boolean: {} } },
       {
         name: "align",
         label: "Ausrichtung",
@@ -479,8 +894,8 @@ export class NotificationBadgeCardEditor extends LitElement {
       },
       {
         name: "size",
-        label: "Badge-Größe (px)",
-        selector: { number: { mode: "box", min: 28, max: 64 } },
+        label: "Badge-Höhe (px)",
+        selector: { number: { mode: "box", min: 30, max: 64 } },
       },
     ];
 
@@ -494,7 +909,7 @@ export class NotificationBadgeCardEditor extends LitElement {
           @value-changed=${this._valueChanged}
         ></ha-form>
         <p style="margin: 0; font-size: 0.85em; opacity: 0.72;">
-          Kalender-Regeln und Entitäts-Listen lassen sich am flexibelsten im YAML-Editor konfigurieren.
+          Kalender-Regeln, Entitäts-Listen sowie kombinierte Tür-/Schloss-Entitäten (<code>lock_entity</code>, <code>door_entity</code>) lassen sich im YAML-Editor konfigurieren.
         </p>
       </div>
     `;
@@ -513,7 +928,7 @@ window.customCards.push({
   type: "slick-notification-badge-card",
   name: "Slick Notification Badge",
   preview: true,
-  description: "Displays compact header badges for calendar events and active entities.",
+  description: "Displays compact header status pills for calendar events, door/lock status, and active entities.",
 });
 
 window.customBadges = window.customBadges || [];
@@ -521,5 +936,5 @@ window.customBadges.push({
   type: "slick-notification-badge-card",
   name: "Slick Notification Badge",
   preview: true,
-  description: "Displays compact header badges for calendar events and active entities.",
+  description: "Displays compact header status pills for calendar events, door/lock status, and active entities.",
 });

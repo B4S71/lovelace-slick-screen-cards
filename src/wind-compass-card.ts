@@ -136,12 +136,21 @@ export class WindCompassCard extends LitElement {
     return 3;
   }
 
+  getGridOptions() {
+    return {
+      rows: 3,
+      columns: 6,
+      min_rows: 2,
+      min_columns: 3,
+    };
+  }
+
   getLayoutOptions() {
     return {
       grid_rows: 3,
-      grid_columns: 6,
+      grid_columns: 2,
       grid_min_rows: 2,
-      grid_min_columns: 3,
+      grid_min_columns: 1,
     };
   }
 

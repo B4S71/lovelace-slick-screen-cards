@@ -235,13 +235,16 @@ export interface CalendarRule {
 }
 export interface CalendarBadgeConfig {
     entity: string;
+    label?: string;
     icon?: string;
     days?: number;
     color?: string;
     rules?: CalendarRule[];
+    show_status?: boolean;
 }
 export interface EntityBadgeConfig {
     entity: string;
+    label?: string;
     icon?: string;
     color?: string;
     /** States that count as active (default: on, active, home) */
@@ -251,6 +254,14 @@ export interface EntityBadgeConfig {
     inactive_color?: string;
     /** Use the entity_picture instead of the icon (default: true) */
     show_picture?: boolean;
+    /** Show compact label + status pill beside the icon (default: inherits card show_status / true) */
+    show_status?: boolean;
+    /** Optional secondary entity for status text */
+    status_entity?: string;
+    /** Optional lock entity (e.g. lock.haustuere) for combined door/lock status */
+    lock_entity?: string;
+    /** Optional door contact binary_sensor (e.g. binary_sensor.haustuere_door_sensor) for open/closed status */
+    door_entity?: string;
     /** Standard HA action; without it a tap turns the entity off */
     tap_action?: Record<string, unknown>;
 }
@@ -260,6 +271,8 @@ export interface NotificationBadgeCardConfig extends LovelaceCardConfig {
     entities?: EntityBadgeConfig[];
     size?: number;
     align?: 'start' | 'center' | 'end';
+    /** Show compact status pill next to badge icon (default: true) */
+    show_status?: boolean;
 }
 export interface LightControlCardConfig extends LovelaceCardConfig {
     type: 'custom:slick-light-control-card';

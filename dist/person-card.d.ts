@@ -19,6 +19,12 @@ export declare class PersonCard extends LitElement {
     static getConfigElement(): HTMLElement;
     static getStubConfig(hass: HomeAssistant): PersonCardConfig;
     getCardSize(): number;
+    getGridOptions(): {
+        rows: number;
+        columns: number;
+        min_rows: number;
+        min_columns: number;
+    };
     getLayoutOptions(): {
         grid_rows: number;
         grid_columns: number;

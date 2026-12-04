@@ -38,6 +38,12 @@ export declare class WindCompassCard extends LitElement {
     static getConfigElement(): HTMLElement;
     static getStubConfig(): WindCompassCardConfig;
     getCardSize(): number;
+    getGridOptions(): {
+        rows: number;
+        columns: number;
+        min_rows: number;
+        min_columns: number;
+    };
     getLayoutOptions(): {
         grid_rows: number;
         grid_columns: number;
