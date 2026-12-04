@@ -166,6 +166,8 @@ export interface SimpleClimateCardConfig extends LovelaceCardConfig {
   air_quality_entity?: string;
   /** Per-room "ventilation needed" booleans; on = this room asks for ventilation */
   ventilation_entities?: string[];
+  /** Per-room advice texts (input_text, "🔴 Headline – details"), listed when the humidity status is tapped. Optional: by default every input_text with such a state is found automatically */
+  ventilation_advice_entities?: string[];
   /** Below this the air counts as dry (default: 40) */
   humidity_low?: number;
   /** Above this the air counts as humid (default: 65) */

@@ -152,11 +152,14 @@ export class SimpleClimateCard extends LitElement {
   // Graph data each chart was last drawn with; history only refreshes every few minutes
   private _chartGraphs = new Map<string, GraphHistory>();
   private _entityIds = new Set<string>();
+  /** Room list for "ventilate" is open (tap on the humidity status) */
+  private _ventOpen = false;
 
   static get properties() {
     return {
       hass: { attribute: false },
       config: { state: true },
+      _ventOpen: { state: true },
     };
   }
 
@@ -372,10 +375,17 @@ export class SimpleClimateCard extends LitElement {
     return Number.isFinite(parsed) ? parsed : fallback;
   }
 
-  private _renderStatus(level: Level | undefined, color: string | undefined, title: string, sub: string, tooltip = '') {
+  private _renderStatus(
+    level: Level | undefined,
+    color: string | undefined,
+    title: string,
+    sub: string,
+    tooltip = '',
+    onClick?: (ev: Event) => void,
+  ) {
     const dot = color ?? LEVEL_COLORS[level ?? 'neutral'];
     return html`
-      <div class="status" title="${tooltip}">
+      <div class="status ${onClick ? 'clickable' : ''}" title="${tooltip}" @click=${onClick ?? (() => undefined)}>
         <div class="status-main"><span class="dot" style="background: ${dot};"></span><span class="status-text">${title}</span></div>
         <div class="status-sub">${sub}</div>
       </div>
@@ -512,10 +522,14 @@ export class SimpleClimateCard extends LitElement {
         const values = (named.length ? named : inArea)
           .map((sensor) => this._roomHumidity(sensor))
           .filter((value): value is number => value !== undefined);
-        return { name, humidity: values.length ? Math.max(...values) : undefined };
+        const areaName = areaId ? this.hass.areas?.[areaId]?.name : undefined;
+        return { name, area: areaId ?? id, areaName, humidity: values.length ? Math.max(...values) : undefined };
       })
       // The booleans are set from raw readings; drop rooms that are fine once corrected
-      .filter((room) => !corrected || room.humidity === undefined || room.humidity > high);
+      .filter((room) => !corrected || room.humidity === undefined || room.humidity > high)
+      // One entry per area: several booleans in one area count once, named after the area
+      .filter((room, index, all) => all.findIndex((other) => other.area === room.area) === index)
+      .map((room) => ({ ...room, name: room.areaName || room.name }));
 
     const result = ventilationState({
       humidity,
@@ -540,7 +554,111 @@ export class SimpleClimateCard extends LitElement {
     const rooms = names.length === 1
       ? names[0]
       : names.length ? `${names.length} ${de ? 'Räume' : 'rooms'}` : '';
-    return this._renderStatus(level, undefined, title, rooms, names.join(', '));
+    return this._renderStatus(level, undefined, title, rooms, names.join(', '), (ev: Event) => {
+      ev.stopPropagation();
+      this._ventOpen = !this._ventOpen;
+    });
+  }
+
+  /**
+   * Per-room advice from `ventilation_advice_entities` (input_text, written by the
+   * Schimmelwächter blueprint): leading emoji = urgency, "headline – details".
+   * Without advice entities the flagged room names are listed instead.
+   */
+  private _ventilationRows(ventilation: ReturnType<SimpleClimateCard['_evaluateVentilation']>) {
+    const LEVELS: Record<string, { prio: number; color: string }> = {
+      '🔴': { prio: 0, color: LEVEL_COLORS.bad },
+      '🔵': { prio: 1, color: '#8cc8ff' },
+      '🟠': { prio: 2, color: '#ffb765' },
+      '🟡': { prio: 3, color: LEVEL_COLORS.warn },
+      '⚪': { prio: 4, color: LEVEL_COLORS.neutral },
+    };
+    const advice = Array.isArray(this.config.ventilation_advice_entities) && this.config.ventilation_advice_entities.length
+      ? this.config.ventilation_advice_entities
+      : this._discoverVentilationAdvice();
+    const active: { prio: number; color: string; name: string; head: string; detail: string }[] = [];
+    const fine: string[] = [];
+    if (!advice.length) {
+      for (const name of ventilation.rooms) {
+        active.push({ prio: 0, color: LEVEL_COLORS.bad, name, head: this._isGerman() ? 'Lüften' : 'Ventilate', detail: '' });
+      }
+      return { active, fine };
+    }
+    for (const id of advice) {
+      const stateObj = this.hass.states[id];
+      const text = String(stateObj?.state ?? '').trim();
+      if (!stateObj || !text || text === 'unknown' || text === 'unavailable') continue;
+      const areaId = this._resolveAreaId(id);
+      const name = (areaId && this.hass.areas?.[areaId]?.name)
+        || String(stateObj.attributes?.friendly_name || id).replace(/^Lüftungsempfehlung\s+/i, '');
+      const first = Array.from(text)[0];
+      const rest = text.slice(first.length).trim();
+      if (first === '🟢') {
+        fine.push(name);
+        continue;
+      }
+      const level = LEVELS[first] ?? { prio: 5, color: LEVEL_COLORS.neutral };
+      const body = LEVELS[first] ? rest : text;
+      const split = body.indexOf(' – ');
+      active.push({
+        ...level,
+        name,
+        head: split >= 0 ? body.slice(0, split) : body,
+        detail: split >= 0 ? body.slice(split + 3) : '',
+      });
+    }
+    active.sort((a, b) => a.prio - b.prio);
+    // One row per area: the most urgent advice wins, an area with any advice is not "fine"
+    const rows = active.filter((row, index) => active.findIndex((other) => other.name === row.name) === index);
+    const fineAreas = [...new Set(fine)].filter((name) => !rows.some((row) => row.name === name));
+    return { active: rows, fine: fineAreas };
+  }
+
+  /**
+   * Without an explicit list: every input_text whose state starts with an advice
+   * level emoji (the Schimmelwächter blueprint writes "🔴 … – …"). New rooms show
+   * up on their own; found entities are tracked so the open list stays live.
+   */
+  private _discoverVentilationAdvice(): string[] {
+    const pattern = /^(🔴|🔵|🟠|🟡|⚪|🟢) /u;
+    const found = Object.keys(this.hass.states)
+      .filter((id) => id.startsWith('input_text.') && pattern.test(String(this.hass.states[id]?.state ?? '')))
+      .sort();
+    for (const id of found) this._entityIds.add(id);
+    return found;
+  }
+
+  private _renderVentilationPanel(ventilation?: ReturnType<SimpleClimateCard['_evaluateVentilation']>) {
+    if (!this._ventOpen || !ventilation) return html``;
+    const de = this._isGerman();
+    const { active, fine } = this._ventilationRows(ventilation);
+    const close = (ev: Event) => {
+      ev.stopPropagation();
+      this._ventOpen = false;
+    };
+    return html`
+      <div class="vent-panel" @click=${close}>
+        <div class="vent-head">
+          <span>${de ? 'Lüften' : 'Ventilation'}</span>
+          <ha-icon icon="mdi:close"></ha-icon>
+        </div>
+        <div class="vent-list">
+          ${active.length
+            ? active.map((row) => html`
+                <div class="vent-row">
+                  <span class="dot" style="background: ${row.color};"></span>
+                  <div class="vent-body">
+                    <div class="vent-title"><b>${row.name}</b> · ${row.head}</div>
+                    ${row.detail ? html`<div class="vent-detail">${row.detail}</div>` : ''}
+                  </div>
+                </div>
+              `)
+            : html`<div class="vent-row"><span class="dot" style="background: ${LEVEL_COLORS.good};"></span>
+                <div class="vent-body"><div class="vent-title">${de ? 'Kein Raum muss gelüftet werden' : 'No room needs ventilation'}</div></div></div>`}
+          ${fine.length ? html`<div class="vent-fine">${de ? 'Kein Bedarf' : 'Fine'}: ${fine.join(', ')}</div>` : ''}
+        </div>
+      </div>
+    `;
   }
 
   /**
@@ -1087,6 +1205,7 @@ export class SimpleClimateCard extends LitElement {
               `
             : html``}
         </div>
+        ${this._renderVentilationPanel(ventilation)}
       </ha-card>
     `;
   }
@@ -1348,6 +1467,68 @@ export class SimpleClimateCard extends LitElement {
       }
       .value-hum {
         cursor: pointer;
+      }
+      .status.clickable {
+        cursor: pointer;
+        border-radius: 8px;
+        margin: -4px -6px -2px;
+        padding: 4px 6px 4px;
+      }
+      .status.clickable:active {
+        background: rgba(255, 255, 255, 0.12);
+      }
+      .vent-panel {
+        position: absolute;
+        inset: 0;
+        z-index: 3;
+        box-sizing: border-box;
+        padding: clamp(12px, 4%, 20px);
+        background: rgba(18, 24, 28, 0.97);
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        overflow: hidden;
+      }
+      .vent-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: clamp(0.8rem, 3cqi, 1.1rem);
+        font-weight: 500;
+      }
+      .vent-head ha-icon {
+        --mdc-icon-size: 22px;
+        opacity: 0.8;
+      }
+      .vent-list {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        overflow-y: auto;
+        min-height: 0;
+      }
+      .vent-row {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+      }
+      .vent-row .dot {
+        transform: translateY(-1px);
+      }
+      .vent-body {
+        min-width: 0;
+        line-height: 1.25;
+      }
+      .vent-title {
+        font-size: clamp(0.7rem, 2.6cqi, 0.95rem);
+      }
+      .vent-detail,
+      .vent-fine {
+        font-size: clamp(0.62rem, 2.2cqi, 0.82rem);
+        opacity: 0.75;
+      }
+      .vent-fine {
+        padding-left: 17px;
       }
       .status {
         min-width: 0;
@@ -1880,6 +2061,7 @@ class SimpleClimateCardEditor extends LitElement {
         { name: "humidity_sensors", label: "Humidity Sensors for Min / Max (optional explicit list)", selector: { entity: { domain: "sensor", multiple: true } } },
         { name: "air_quality_entity", label: "Air Quality Score or Group (0-100, higher is better)", selector: { entity: { domain: "sensor" } } },
         { name: "ventilation_entities", label: "Ventilation Needed (one boolean per room)", selector: { entity: { domain: ["input_boolean", "binary_sensor"], multiple: true } } },
+        { name: "ventilation_advice_entities", label: "Ventilation Advice (optional; found automatically)", selector: { entity: { domain: ["input_text", "sensor"], multiple: true } } },
         { name: "humidity_low", label: "Dry below % (default 40)", selector: { number: { min: 0, max: 100, mode: "box" } } },
         { name: "humidity_high", label: "Humid above % (default 65)", selector: { number: { min: 0, max: 100, mode: "box" } } },
         { name: "humidity_critical", label: "Flagged room urgent from % (default 80)", selector: { number: { min: 0, max: 100, mode: "box" } } },
