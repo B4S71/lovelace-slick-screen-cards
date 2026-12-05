@@ -313,6 +313,38 @@ export interface LightControlCardConfig extends LovelaceCardConfig {
   layout?: 'auto' | 'compact' | 'small' | 'medium' | 'large';
 }
 
+// Media Player Card Types
+export interface MediaPresetConfig {
+  name: string;
+  icon?: string;
+  media_content_id?: string;
+  media_content_type?: string;
+  service?: string;
+  service_data?: Record<string, unknown>;
+}
+
+export interface MediaPlayerCardConfig extends LovelaceCardConfig {
+  type: 'custom:slick-media-player-card';
+  entity: string;
+  /** Optional additional players shown as quick-switch pills in the header */
+  entities?: string[];
+  name?: string;
+  /** Extract dynamic Now-Playing surface colors from album cover (default: true) */
+  use_art_colors?: boolean;
+  /** Show live seekable progress bar (default: true) */
+  show_progress?: boolean;
+  /** Show volume slider & mute control (default: true) */
+  show_volume?: boolean;
+  /** Show transport controls (default: true) */
+  show_controls?: boolean;
+  /** Show source indicator / quick switcher when available (default: true) */
+  show_source?: boolean;
+  /** Optional speakers that can be joined/unjoined with the active player */
+  group_entities?: string[];
+  /** Optional one-tap favorite playlists / radio stations */
+  presets?: MediaPresetConfig[];
+}
+
 
 
 

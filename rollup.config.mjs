@@ -167,6 +167,21 @@ export default [
       }),
       terser()
     ]
+  },
+  {
+    input: 'src/media-player-card.ts',
+    output: {
+      file: 'dist/media-player-card.js',
+      format: 'es',
+      sourcemap: true
+    },
+    plugins: [
+      resolve(),
+      typescript({
+        tsconfig: './tsconfig.json'
+      }),
+      terser()
+    ]
   }
 ];
 

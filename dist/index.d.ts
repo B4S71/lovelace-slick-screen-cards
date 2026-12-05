@@ -12,4 +12,5 @@ import './vacuum-card';
 import './mower-card';
 import './notification-badge-card';
 import './light-control-card';
+import './media-player-card';
 //# sourceMappingURL=index.d.ts.map

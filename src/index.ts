@@ -14,6 +14,7 @@ import './vacuum-card';
 import './mower-card';
 import './notification-badge-card';
 import './light-control-card';
+import './media-player-card';
 
 console.info(
   '%c Lovelace Slick Screen Cards %c 0.2.0 ',
