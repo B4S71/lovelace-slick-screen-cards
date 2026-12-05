@@ -3,57 +3,130 @@
  * Copyright 2019 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
  */
-const t=globalThis,e=t.ShadowRoot&&(void 0===t.ShadyCSS||t.ShadyCSS.nativeShadow)&&"adoptedStyleSheets"in Document.prototype&&"replace"in CSSStyleSheet.prototype,i=Symbol(),s=new WeakMap;let o=class{constructor(t,e,s){if(this._$cssResult$=!0,s!==i)throw Error("CSSResult is not constructable. Use `unsafeCSS` or `css` instead.");this.cssText=t,this.t=e}get styleSheet(){let t=this.o;const i=this.t;if(e&&void 0===t){const e=void 0!==i&&1===i.length;e&&(t=s.get(i)),void 0===t&&((this.o=t=new CSSStyleSheet).replaceSync(this.cssText),e&&s.set(i,t))}return t}toString(){return this.cssText}};const r=(t,...e)=>{const s=1===t.length?t[0]:e.reduce((e,i,s)=>e+(t=>{if(!0===t._$cssResult$)return t.cssText;if("number"==typeof t)return t;throw Error("Value passed to 'css' function must be a 'css' function result: "+t+". Use 'unsafeCSS' to pass non-literal values, but take care to ensure page security.")})(i)+t[s+1],t[0]);return new o(s,t,i)},n=e?t=>t:t=>t instanceof CSSStyleSheet?(t=>{let e="";for(const i of t.cssRules)e+=i.cssText;return(t=>new o("string"==typeof t?t:t+"",void 0,i))(e)})(t):t,{is:a,defineProperty:l,getOwnPropertyDescriptor:c,getOwnPropertyNames:d,getOwnPropertySymbols:h,getPrototypeOf:p}=Object,u=globalThis,g=u.trustedTypes,m=g?g.emptyScript:"",b=u.reactiveElementPolyfillSupport,f=(t,e)=>t,_={toAttribute(t,e){switch(e){case Boolean:t=t?m:null;break;case Object:case Array:t=null==t?t:JSON.stringify(t)}return t},fromAttribute(t,e){let i=t;switch(e){case Boolean:i=null!==t;break;case Number:i=null===t?null:Number(t);break;case Object:case Array:try{i=JSON.parse(t)}catch(t){i=null}}return i}},v=(t,e)=>!a(t,e),y={attribute:!0,type:String,converter:_,reflect:!1,useDefault:!1,hasChanged:v};
+const t=globalThis,e=t.ShadowRoot&&(void 0===t.ShadyCSS||t.ShadyCSS.nativeShadow)&&"adoptedStyleSheets"in Document.prototype&&"replace"in CSSStyleSheet.prototype,i=Symbol(),s=new WeakMap;let o=class{constructor(t,e,s){if(this._$cssResult$=!0,s!==i)throw Error("CSSResult is not constructable. Use `unsafeCSS` or `css` instead.");this.cssText=t,this.t=e}get styleSheet(){let t=this.o;const i=this.t;if(e&&void 0===t){const e=void 0!==i&&1===i.length;e&&(t=s.get(i)),void 0===t&&((this.o=t=new CSSStyleSheet).replaceSync(this.cssText),e&&s.set(i,t))}return t}toString(){return this.cssText}};const r=(t,...e)=>{const s=1===t.length?t[0]:e.reduce((e,i,s)=>e+(t=>{if(!0===t._$cssResult$)return t.cssText;if("number"==typeof t)return t;throw Error("Value passed to 'css' function must be a 'css' function result: "+t+". Use 'unsafeCSS' to pass non-literal values, but take care to ensure page security.")})(i)+t[s+1],t[0]);return new o(s,t,i)},n=e?t=>t:t=>t instanceof CSSStyleSheet?(t=>{let e="";for(const i of t.cssRules)e+=i.cssText;return(t=>new o("string"==typeof t?t:t+"",void 0,i))(e)})(t):t,{is:a,defineProperty:l,getOwnPropertyDescriptor:c,getOwnPropertyNames:d,getOwnPropertySymbols:h,getPrototypeOf:p}=Object,u=globalThis,b=u.trustedTypes,g=b?b.emptyScript:"",m=u.reactiveElementPolyfillSupport,_=(t,e)=>t,f={toAttribute(t,e){switch(e){case Boolean:t=t?g:null;break;case Object:case Array:t=null==t?t:JSON.stringify(t)}return t},fromAttribute(t,e){let i=t;switch(e){case Boolean:i=null!==t;break;case Number:i=null===t?null:Number(t);break;case Object:case Array:try{i=JSON.parse(t)}catch(t){i=null}}return i}},v=(t,e)=>!a(t,e),y={attribute:!0,type:String,converter:f,reflect:!1,useDefault:!1,hasChanged:v};
 /**
  * @license
  * Copyright 2017 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
- */Symbol.metadata??=Symbol("metadata"),u.litPropertyMetadata??=new WeakMap;let $=class extends HTMLElement{static addInitializer(t){this._$Ei(),(this.l??=[]).push(t)}static get observedAttributes(){return this.finalize(),this._$Eh&&[...this._$Eh.keys()]}static createProperty(t,e=y){if(e.state&&(e.attribute=!1),this._$Ei(),this.prototype.hasOwnProperty(t)&&((e=Object.create(e)).wrapped=!0),this.elementProperties.set(t,e),!e.noAccessor){const i=Symbol(),s=this.getPropertyDescriptor(t,i,e);void 0!==s&&l(this.prototype,t,s)}}static getPropertyDescriptor(t,e,i){const{get:s,set:o}=c(this.prototype,t)??{get(){return this[e]},set(t){this[e]=t}};return{get:s,set(e){const r=s?.call(this);o?.call(this,e),this.requestUpdate(t,r,i)},configurable:!0,enumerable:!0}}static getPropertyOptions(t){return this.elementProperties.get(t)??y}static _$Ei(){if(this.hasOwnProperty(f("elementProperties")))return;const t=p(this);t.finalize(),void 0!==t.l&&(this.l=[...t.l]),this.elementProperties=new Map(t.elementProperties)}static finalize(){if(this.hasOwnProperty(f("finalized")))return;if(this.finalized=!0,this._$Ei(),this.hasOwnProperty(f("properties"))){const t=this.properties,e=[...d(t),...h(t)];for(const i of e)this.createProperty(i,t[i])}const t=this[Symbol.metadata];if(null!==t){const e=litPropertyMetadata.get(t);if(void 0!==e)for(const[t,i]of e)this.elementProperties.set(t,i)}this._$Eh=new Map;for(const[t,e]of this.elementProperties){const i=this._$Eu(t,e);void 0!==i&&this._$Eh.set(i,t)}this.elementStyles=this.finalizeStyles(this.styles)}static finalizeStyles(t){const e=[];if(Array.isArray(t)){const i=new Set(t.flat(1/0).reverse());for(const t of i)e.unshift(n(t))}else void 0!==t&&e.push(n(t));return e}static _$Eu(t,e){const i=e.attribute;return!1===i?void 0:"string"==typeof i?i:"string"==typeof t?t.toLowerCase():void 0}constructor(){super(),this._$Ep=void 0,this.isUpdatePending=!1,this.hasUpdated=!1,this._$Em=null,this._$Ev()}_$Ev(){this._$ES=new Promise(t=>this.enableUpdating=t),this._$AL=new Map,this._$E_(),this.requestUpdate(),this.constructor.l?.forEach(t=>t(this))}addController(t){(this._$EO??=new Set).add(t),void 0!==this.renderRoot&&this.isConnected&&t.hostConnected?.()}removeController(t){this._$EO?.delete(t)}_$E_(){const t=new Map,e=this.constructor.elementProperties;for(const i of e.keys())this.hasOwnProperty(i)&&(t.set(i,this[i]),delete this[i]);t.size>0&&(this._$Ep=t)}createRenderRoot(){const i=this.shadowRoot??this.attachShadow(this.constructor.shadowRootOptions);return((i,s)=>{if(e)i.adoptedStyleSheets=s.map(t=>t instanceof CSSStyleSheet?t:t.styleSheet);else for(const e of s){const s=document.createElement("style"),o=t.litNonce;void 0!==o&&s.setAttribute("nonce",o),s.textContent=e.cssText,i.appendChild(s)}})(i,this.constructor.elementStyles),i}connectedCallback(){this.renderRoot??=this.createRenderRoot(),this.enableUpdating(!0),this._$EO?.forEach(t=>t.hostConnected?.())}enableUpdating(t){}disconnectedCallback(){this._$EO?.forEach(t=>t.hostDisconnected?.())}attributeChangedCallback(t,e,i){this._$AK(t,i)}_$ET(t,e){const i=this.constructor.elementProperties.get(t),s=this.constructor._$Eu(t,i);if(void 0!==s&&!0===i.reflect){const o=(void 0!==i.converter?.toAttribute?i.converter:_).toAttribute(e,i.type);this._$Em=t,null==o?this.removeAttribute(s):this.setAttribute(s,o),this._$Em=null}}_$AK(t,e){const i=this.constructor,s=i._$Eh.get(t);if(void 0!==s&&this._$Em!==s){const t=i.getPropertyOptions(s),o="function"==typeof t.converter?{fromAttribute:t.converter}:void 0!==t.converter?.fromAttribute?t.converter:_;this._$Em=s;const r=o.fromAttribute(e,t.type);this[s]=r??this._$Ej?.get(s)??r,this._$Em=null}}requestUpdate(t,e,i,s=!1,o){if(void 0!==t){const r=this.constructor;if(!1===s&&(o=this[t]),i??=r.getPropertyOptions(t),!((i.hasChanged??v)(o,e)||i.useDefault&&i.reflect&&o===this._$Ej?.get(t)&&!this.hasAttribute(r._$Eu(t,i))))return;this.C(t,e,i)}!1===this.isUpdatePending&&(this._$ES=this._$EP())}C(t,e,{useDefault:i,reflect:s,wrapped:o},r){i&&!(this._$Ej??=new Map).has(t)&&(this._$Ej.set(t,r??e??this[t]),!0!==o||void 0!==r)||(this._$AL.has(t)||(this.hasUpdated||i||(e=void 0),this._$AL.set(t,e)),!0===s&&this._$Em!==t&&(this._$Eq??=new Set).add(t))}async _$EP(){this.isUpdatePending=!0;try{await this._$ES}catch(t){Promise.reject(t)}const t=this.scheduleUpdate();return null!=t&&await t,!this.isUpdatePending}scheduleUpdate(){return this.performUpdate()}performUpdate(){if(!this.isUpdatePending)return;if(!this.hasUpdated){if(this.renderRoot??=this.createRenderRoot(),this._$Ep){for(const[t,e]of this._$Ep)this[t]=e;this._$Ep=void 0}const t=this.constructor.elementProperties;if(t.size>0)for(const[e,i]of t){const{wrapped:t}=i,s=this[e];!0!==t||this._$AL.has(e)||void 0===s||this.C(e,void 0,i,s)}}let t=!1;const e=this._$AL;try{t=this.shouldUpdate(e),t?(this.willUpdate(e),this._$EO?.forEach(t=>t.hostUpdate?.()),this.update(e)):this._$EM()}catch(e){throw t=!1,this._$EM(),e}t&&this._$AE(e)}willUpdate(t){}_$AE(t){this._$EO?.forEach(t=>t.hostUpdated?.()),this.hasUpdated||(this.hasUpdated=!0,this.firstUpdated(t)),this.updated(t)}_$EM(){this._$AL=new Map,this.isUpdatePending=!1}get updateComplete(){return this.getUpdateComplete()}getUpdateComplete(){return this._$ES}shouldUpdate(t){return!0}update(t){this._$Eq&&=this._$Eq.forEach(t=>this._$ET(t,this[t])),this._$EM()}updated(t){}firstUpdated(t){}};$.elementStyles=[],$.shadowRootOptions={mode:"open"},$[f("elementProperties")]=new Map,$[f("finalized")]=new Map,b?.({ReactiveElement:$}),(u.reactiveElementVersions??=[]).push("2.1.2");
+ */Symbol.metadata??=Symbol("metadata"),u.litPropertyMetadata??=new WeakMap;let w=class extends HTMLElement{static addInitializer(t){this._$Ei(),(this.l??=[]).push(t)}static get observedAttributes(){return this.finalize(),this._$Eh&&[...this._$Eh.keys()]}static createProperty(t,e=y){if(e.state&&(e.attribute=!1),this._$Ei(),this.prototype.hasOwnProperty(t)&&((e=Object.create(e)).wrapped=!0),this.elementProperties.set(t,e),!e.noAccessor){const i=Symbol(),s=this.getPropertyDescriptor(t,i,e);void 0!==s&&l(this.prototype,t,s)}}static getPropertyDescriptor(t,e,i){const{get:s,set:o}=c(this.prototype,t)??{get(){return this[e]},set(t){this[e]=t}};return{get:s,set(e){const r=s?.call(this);o?.call(this,e),this.requestUpdate(t,r,i)},configurable:!0,enumerable:!0}}static getPropertyOptions(t){return this.elementProperties.get(t)??y}static _$Ei(){if(this.hasOwnProperty(_("elementProperties")))return;const t=p(this);t.finalize(),void 0!==t.l&&(this.l=[...t.l]),this.elementProperties=new Map(t.elementProperties)}static finalize(){if(this.hasOwnProperty(_("finalized")))return;if(this.finalized=!0,this._$Ei(),this.hasOwnProperty(_("properties"))){const t=this.properties,e=[...d(t),...h(t)];for(const i of e)this.createProperty(i,t[i])}const t=this[Symbol.metadata];if(null!==t){const e=litPropertyMetadata.get(t);if(void 0!==e)for(const[t,i]of e)this.elementProperties.set(t,i)}this._$Eh=new Map;for(const[t,e]of this.elementProperties){const i=this._$Eu(t,e);void 0!==i&&this._$Eh.set(i,t)}this.elementStyles=this.finalizeStyles(this.styles)}static finalizeStyles(t){const e=[];if(Array.isArray(t)){const i=new Set(t.flat(1/0).reverse());for(const t of i)e.unshift(n(t))}else void 0!==t&&e.push(n(t));return e}static _$Eu(t,e){const i=e.attribute;return!1===i?void 0:"string"==typeof i?i:"string"==typeof t?t.toLowerCase():void 0}constructor(){super(),this._$Ep=void 0,this.isUpdatePending=!1,this.hasUpdated=!1,this._$Em=null,this._$Ev()}_$Ev(){this._$ES=new Promise(t=>this.enableUpdating=t),this._$AL=new Map,this._$E_(),this.requestUpdate(),this.constructor.l?.forEach(t=>t(this))}addController(t){(this._$EO??=new Set).add(t),void 0!==this.renderRoot&&this.isConnected&&t.hostConnected?.()}removeController(t){this._$EO?.delete(t)}_$E_(){const t=new Map,e=this.constructor.elementProperties;for(const i of e.keys())this.hasOwnProperty(i)&&(t.set(i,this[i]),delete this[i]);t.size>0&&(this._$Ep=t)}createRenderRoot(){const i=this.shadowRoot??this.attachShadow(this.constructor.shadowRootOptions);return((i,s)=>{if(e)i.adoptedStyleSheets=s.map(t=>t instanceof CSSStyleSheet?t:t.styleSheet);else for(const e of s){const s=document.createElement("style"),o=t.litNonce;void 0!==o&&s.setAttribute("nonce",o),s.textContent=e.cssText,i.appendChild(s)}})(i,this.constructor.elementStyles),i}connectedCallback(){this.renderRoot??=this.createRenderRoot(),this.enableUpdating(!0),this._$EO?.forEach(t=>t.hostConnected?.())}enableUpdating(t){}disconnectedCallback(){this._$EO?.forEach(t=>t.hostDisconnected?.())}attributeChangedCallback(t,e,i){this._$AK(t,i)}_$ET(t,e){const i=this.constructor.elementProperties.get(t),s=this.constructor._$Eu(t,i);if(void 0!==s&&!0===i.reflect){const o=(void 0!==i.converter?.toAttribute?i.converter:f).toAttribute(e,i.type);this._$Em=t,null==o?this.removeAttribute(s):this.setAttribute(s,o),this._$Em=null}}_$AK(t,e){const i=this.constructor,s=i._$Eh.get(t);if(void 0!==s&&this._$Em!==s){const t=i.getPropertyOptions(s),o="function"==typeof t.converter?{fromAttribute:t.converter}:void 0!==t.converter?.fromAttribute?t.converter:f;this._$Em=s;const r=o.fromAttribute(e,t.type);this[s]=r??this._$Ej?.get(s)??r,this._$Em=null}}requestUpdate(t,e,i,s=!1,o){if(void 0!==t){const r=this.constructor;if(!1===s&&(o=this[t]),i??=r.getPropertyOptions(t),!((i.hasChanged??v)(o,e)||i.useDefault&&i.reflect&&o===this._$Ej?.get(t)&&!this.hasAttribute(r._$Eu(t,i))))return;this.C(t,e,i)}!1===this.isUpdatePending&&(this._$ES=this._$EP())}C(t,e,{useDefault:i,reflect:s,wrapped:o},r){i&&!(this._$Ej??=new Map).has(t)&&(this._$Ej.set(t,r??e??this[t]),!0!==o||void 0!==r)||(this._$AL.has(t)||(this.hasUpdated||i||(e=void 0),this._$AL.set(t,e)),!0===s&&this._$Em!==t&&(this._$Eq??=new Set).add(t))}async _$EP(){this.isUpdatePending=!0;try{await this._$ES}catch(t){Promise.reject(t)}const t=this.scheduleUpdate();return null!=t&&await t,!this.isUpdatePending}scheduleUpdate(){return this.performUpdate()}performUpdate(){if(!this.isUpdatePending)return;if(!this.hasUpdated){if(this.renderRoot??=this.createRenderRoot(),this._$Ep){for(const[t,e]of this._$Ep)this[t]=e;this._$Ep=void 0}const t=this.constructor.elementProperties;if(t.size>0)for(const[e,i]of t){const{wrapped:t}=i,s=this[e];!0!==t||this._$AL.has(e)||void 0===s||this.C(e,void 0,i,s)}}let t=!1;const e=this._$AL;try{t=this.shouldUpdate(e),t?(this.willUpdate(e),this._$EO?.forEach(t=>t.hostUpdate?.()),this.update(e)):this._$EM()}catch(e){throw t=!1,this._$EM(),e}t&&this._$AE(e)}willUpdate(t){}_$AE(t){this._$EO?.forEach(t=>t.hostUpdated?.()),this.hasUpdated||(this.hasUpdated=!0,this.firstUpdated(t)),this.updated(t)}_$EM(){this._$AL=new Map,this.isUpdatePending=!1}get updateComplete(){return this.getUpdateComplete()}getUpdateComplete(){return this._$ES}shouldUpdate(t){return!0}update(t){this._$Eq&&=this._$Eq.forEach(t=>this._$ET(t,this[t])),this._$EM()}updated(t){}firstUpdated(t){}};w.elementStyles=[],w.shadowRootOptions={mode:"open"},w[_("elementProperties")]=new Map,w[_("finalized")]=new Map,m?.({ReactiveElement:w}),(u.reactiveElementVersions??=[]).push("2.1.2");
 /**
  * @license
  * Copyright 2017 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
  */
-const w=globalThis,x=t=>t,k=w.trustedTypes,A=k?k.createPolicy("lit-html",{createHTML:t=>t}):void 0,S="$lit$",E=`lit$${Math.random().toFixed(9).slice(2)}$`,P="?"+E,M=`<${P}>`,C=document,O=()=>C.createComment(""),T=t=>null===t||"object"!=typeof t&&"function"!=typeof t,R=Array.isArray,z="[ \t\n\f\r]",U=/<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g,V=/-->/g,N=/>/g,I=RegExp(`>|${z}(?:([^\\s"'>=/]+)(${z}*=${z}*(?:[^ \t\n\f\r"'\`<>=]|("|')|))|$)`,"g"),D=/'/g,B=/"/g,H=/^(?:script|style|textarea|title)$/i,L=(t=>(e,...i)=>({_$litType$:t,strings:e,values:i}))(1),j=Symbol.for("lit-noChange"),F=Symbol.for("lit-nothing"),q=new WeakMap,G=C.createTreeWalker(C,129);function W(t,e){if(!R(t)||!t.hasOwnProperty("raw"))throw Error("invalid template strings array");return void 0!==A?A.createHTML(e):e}const K=(t,e)=>{const i=t.length-1,s=[];let o,r=2===e?"<svg>":3===e?"<math>":"",n=U;for(let e=0;e<i;e++){const i=t[e];let a,l,c=-1,d=0;for(;d<i.length&&(n.lastIndex=d,l=n.exec(i),null!==l);)d=n.lastIndex,n===U?"!--"===l[1]?n=V:void 0!==l[1]?n=N:void 0!==l[2]?(H.test(l[2])&&(o=RegExp("</"+l[2],"g")),n=I):void 0!==l[3]&&(n=I):n===I?">"===l[0]?(n=o??U,c=-1):void 0===l[1]?c=-2:(c=n.lastIndex-l[2].length,a=l[1],n=void 0===l[3]?I:'"'===l[3]?B:D):n===B||n===D?n=I:n===V||n===N?n=U:(n=I,o=void 0);const h=n===I&&t[e+1].startsWith("/>")?" ":"";r+=n===U?i+M:c>=0?(s.push(a),i.slice(0,c)+S+i.slice(c)+E+h):i+E+(-2===c?e:h)}return[W(t,r+(t[i]||"<?>")+(2===e?"</svg>":3===e?"</math>":"")),s]};class Q{constructor({strings:t,_$litType$:e},i){let s;this.parts=[];let o=0,r=0;const n=t.length-1,a=this.parts,[l,c]=K(t,e);if(this.el=Q.createElement(l,i),G.currentNode=this.el.content,2===e||3===e){const t=this.el.content.firstChild;t.replaceWith(...t.childNodes)}for(;null!==(s=G.nextNode())&&a.length<n;){if(1===s.nodeType){if(s.hasAttributes())for(const t of s.getAttributeNames())if(t.endsWith(S)){const e=c[r++],i=s.getAttribute(t).split(E),n=/([.?@])?(.*)/.exec(e);a.push({type:1,index:o,name:n[2],strings:i,ctor:"."===n[1]?tt:"?"===n[1]?et:"@"===n[1]?it:X}),s.removeAttribute(t)}else t.startsWith(E)&&(a.push({type:6,index:o}),s.removeAttribute(t));if(H.test(s.tagName)){const t=s.textContent.split(E),e=t.length-1;if(e>0){s.textContent=k?k.emptyScript:"";for(let i=0;i<e;i++)s.append(t[i],O()),G.nextNode(),a.push({type:2,index:++o});s.append(t[e],O())}}}else if(8===s.nodeType)if(s.data===P)a.push({type:2,index:o});else{let t=-1;for(;-1!==(t=s.data.indexOf(E,t+1));)a.push({type:7,index:o}),t+=E.length-1}o++}}static createElement(t,e){const i=C.createElement("template");return i.innerHTML=t,i}}function Y(t,e,i=t,s){if(e===j)return e;let o=void 0!==s?i._$Co?.[s]:i._$Cl;const r=T(e)?void 0:e._$litDirective$;return o?.constructor!==r&&(o?._$AO?.(!1),void 0===r?o=void 0:(o=new r(t),o._$AT(t,i,s)),void 0!==s?(i._$Co??=[])[s]=o:i._$Cl=o),void 0!==o&&(e=Y(t,o._$AS(t,e.values),o,s)),e}class Z{constructor(t,e){this._$AV=[],this._$AN=void 0,this._$AD=t,this._$AM=e}get parentNode(){return this._$AM.parentNode}get _$AU(){return this._$AM._$AU}u(t){const{el:{content:e},parts:i}=this._$AD,s=(t?.creationScope??C).importNode(e,!0);G.currentNode=s;let o=G.nextNode(),r=0,n=0,a=i[0];for(;void 0!==a;){if(r===a.index){let e;2===a.type?e=new J(o,o.nextSibling,this,t):1===a.type?e=new a.ctor(o,a.name,a.strings,this,t):6===a.type&&(e=new st(o,this,t)),this._$AV.push(e),a=i[++n]}r!==a?.index&&(o=G.nextNode(),r++)}return G.currentNode=C,s}p(t){let e=0;for(const i of this._$AV)void 0!==i&&(void 0!==i.strings?(i._$AI(t,i,e),e+=i.strings.length-2):i._$AI(t[e])),e++}}class J{get _$AU(){return this._$AM?._$AU??this._$Cv}constructor(t,e,i,s){this.type=2,this._$AH=F,this._$AN=void 0,this._$AA=t,this._$AB=e,this._$AM=i,this.options=s,this._$Cv=s?.isConnected??!0}get parentNode(){let t=this._$AA.parentNode;const e=this._$AM;return void 0!==e&&11===t?.nodeType&&(t=e.parentNode),t}get startNode(){return this._$AA}get endNode(){return this._$AB}_$AI(t,e=this){t=Y(this,t,e),T(t)?t===F||null==t||""===t?(this._$AH!==F&&this._$AR(),this._$AH=F):t!==this._$AH&&t!==j&&this._(t):void 0!==t._$litType$?this.$(t):void 0!==t.nodeType?this.T(t):(t=>R(t)||"function"==typeof t?.[Symbol.iterator])(t)?this.k(t):this._(t)}O(t){return this._$AA.parentNode.insertBefore(t,this._$AB)}T(t){this._$AH!==t&&(this._$AR(),this._$AH=this.O(t))}_(t){this._$AH!==F&&T(this._$AH)?this._$AA.nextSibling.data=t:this.T(C.createTextNode(t)),this._$AH=t}$(t){const{values:e,_$litType$:i}=t,s="number"==typeof i?this._$AC(t):(void 0===i.el&&(i.el=Q.createElement(W(i.h,i.h[0]),this.options)),i);if(this._$AH?._$AD===s)this._$AH.p(e);else{const t=new Z(s,this),i=t.u(this.options);t.p(e),this.T(i),this._$AH=t}}_$AC(t){let e=q.get(t.strings);return void 0===e&&q.set(t.strings,e=new Q(t)),e}k(t){R(this._$AH)||(this._$AH=[],this._$AR());const e=this._$AH;let i,s=0;for(const o of t)s===e.length?e.push(i=new J(this.O(O()),this.O(O()),this,this.options)):i=e[s],i._$AI(o),s++;s<e.length&&(this._$AR(i&&i._$AB.nextSibling,s),e.length=s)}_$AR(t=this._$AA.nextSibling,e){for(this._$AP?.(!1,!0,e);t!==this._$AB;){const e=x(t).nextSibling;x(t).remove(),t=e}}setConnected(t){void 0===this._$AM&&(this._$Cv=t,this._$AP?.(t))}}class X{get tagName(){return this.element.tagName}get _$AU(){return this._$AM._$AU}constructor(t,e,i,s,o){this.type=1,this._$AH=F,this._$AN=void 0,this.element=t,this.name=e,this._$AM=s,this.options=o,i.length>2||""!==i[0]||""!==i[1]?(this._$AH=Array(i.length-1).fill(new String),this.strings=i):this._$AH=F}_$AI(t,e=this,i,s){const o=this.strings;let r=!1;if(void 0===o)t=Y(this,t,e,0),r=!T(t)||t!==this._$AH&&t!==j,r&&(this._$AH=t);else{const s=t;let n,a;for(t=o[0],n=0;n<o.length-1;n++)a=Y(this,s[i+n],e,n),a===j&&(a=this._$AH[n]),r||=!T(a)||a!==this._$AH[n],a===F?t=F:t!==F&&(t+=(a??"")+o[n+1]),this._$AH[n]=a}r&&!s&&this.j(t)}j(t){t===F?this.element.removeAttribute(this.name):this.element.setAttribute(this.name,t??"")}}class tt extends X{constructor(){super(...arguments),this.type=3}j(t){this.element[this.name]=t===F?void 0:t}}class et extends X{constructor(){super(...arguments),this.type=4}j(t){this.element.toggleAttribute(this.name,!!t&&t!==F)}}class it extends X{constructor(t,e,i,s,o){super(t,e,i,s,o),this.type=5}_$AI(t,e=this){if((t=Y(this,t,e,0)??F)===j)return;const i=this._$AH,s=t===F&&i!==F||t.capture!==i.capture||t.once!==i.once||t.passive!==i.passive,o=t!==F&&(i===F||s);s&&this.element.removeEventListener(this.name,this,i),o&&this.element.addEventListener(this.name,this,t),this._$AH=t}handleEvent(t){"function"==typeof this._$AH?this._$AH.call(this.options?.host??this.element,t):this._$AH.handleEvent(t)}}class st{constructor(t,e,i){this.element=t,this.type=6,this._$AN=void 0,this._$AM=e,this.options=i}get _$AU(){return this._$AM._$AU}_$AI(t){Y(this,t)}}const ot=w.litHtmlPolyfillSupport;ot?.(Q,J),(w.litHtmlVersions??=[]).push("3.3.2");const rt=globalThis;
+const $=globalThis,x=t=>t,k=$.trustedTypes,A=k?k.createPolicy("lit-html",{createHTML:t=>t}):void 0,S="$lit$",E=`lit$${Math.random().toFixed(9).slice(2)}$`,P="?"+E,M=`<${P}>`,C=document,T=()=>C.createComment(""),O=t=>null===t||"object"!=typeof t&&"function"!=typeof t,R=Array.isArray,I="[ \t\n\f\r]",z=/<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g,L=/-->/g,V=/>/g,D=RegExp(`>|${I}(?:([^\\s"'>=/]+)(${I}*=${I}*(?:[^ \t\n\f\r"'\`<>=]|("|')|))|$)`,"g"),U=/'/g,B=/"/g,N=/^(?:script|style|textarea|title)$/i,F=(t=>(e,...i)=>({_$litType$:t,strings:e,values:i}))(1),H=Symbol.for("lit-noChange"),q=Symbol.for("lit-nothing"),j=new WeakMap,W=C.createTreeWalker(C,129);function G(t,e){if(!R(t)||!t.hasOwnProperty("raw"))throw Error("invalid template strings array");return void 0!==A?A.createHTML(e):e}const K=(t,e)=>{const i=t.length-1,s=[];let o,r=2===e?"<svg>":3===e?"<math>":"",n=z;for(let e=0;e<i;e++){const i=t[e];let a,l,c=-1,d=0;for(;d<i.length&&(n.lastIndex=d,l=n.exec(i),null!==l);)d=n.lastIndex,n===z?"!--"===l[1]?n=L:void 0!==l[1]?n=V:void 0!==l[2]?(N.test(l[2])&&(o=RegExp("</"+l[2],"g")),n=D):void 0!==l[3]&&(n=D):n===D?">"===l[0]?(n=o??z,c=-1):void 0===l[1]?c=-2:(c=n.lastIndex-l[2].length,a=l[1],n=void 0===l[3]?D:'"'===l[3]?B:U):n===B||n===U?n=D:n===L||n===V?n=z:(n=D,o=void 0);const h=n===D&&t[e+1].startsWith("/>")?" ":"";r+=n===z?i+M:c>=0?(s.push(a),i.slice(0,c)+S+i.slice(c)+E+h):i+E+(-2===c?e:h)}return[G(t,r+(t[i]||"<?>")+(2===e?"</svg>":3===e?"</math>":"")),s]};class X{constructor({strings:t,_$litType$:e},i){let s;this.parts=[];let o=0,r=0;const n=t.length-1,a=this.parts,[l,c]=K(t,e);if(this.el=X.createElement(l,i),W.currentNode=this.el.content,2===e||3===e){const t=this.el.content.firstChild;t.replaceWith(...t.childNodes)}for(;null!==(s=W.nextNode())&&a.length<n;){if(1===s.nodeType){if(s.hasAttributes())for(const t of s.getAttributeNames())if(t.endsWith(S)){const e=c[r++],i=s.getAttribute(t).split(E),n=/([.?@])?(.*)/.exec(e);a.push({type:1,index:o,name:n[2],strings:i,ctor:"."===n[1]?tt:"?"===n[1]?et:"@"===n[1]?it:J}),s.removeAttribute(t)}else t.startsWith(E)&&(a.push({type:6,index:o}),s.removeAttribute(t));if(N.test(s.tagName)){const t=s.textContent.split(E),e=t.length-1;if(e>0){s.textContent=k?k.emptyScript:"";for(let i=0;i<e;i++)s.append(t[i],T()),W.nextNode(),a.push({type:2,index:++o});s.append(t[e],T())}}}else if(8===s.nodeType)if(s.data===P)a.push({type:2,index:o});else{let t=-1;for(;-1!==(t=s.data.indexOf(E,t+1));)a.push({type:7,index:o}),t+=E.length-1}o++}}static createElement(t,e){const i=C.createElement("template");return i.innerHTML=t,i}}function Y(t,e,i=t,s){if(e===H)return e;let o=void 0!==s?i._$Co?.[s]:i._$Cl;const r=O(e)?void 0:e._$litDirective$;return o?.constructor!==r&&(o?._$AO?.(!1),void 0===r?o=void 0:(o=new r(t),o._$AT(t,i,s)),void 0!==s?(i._$Co??=[])[s]=o:i._$Cl=o),void 0!==o&&(e=Y(t,o._$AS(t,e.values),o,s)),e}class Z{constructor(t,e){this._$AV=[],this._$AN=void 0,this._$AD=t,this._$AM=e}get parentNode(){return this._$AM.parentNode}get _$AU(){return this._$AM._$AU}u(t){const{el:{content:e},parts:i}=this._$AD,s=(t?.creationScope??C).importNode(e,!0);W.currentNode=s;let o=W.nextNode(),r=0,n=0,a=i[0];for(;void 0!==a;){if(r===a.index){let e;2===a.type?e=new Q(o,o.nextSibling,this,t):1===a.type?e=new a.ctor(o,a.name,a.strings,this,t):6===a.type&&(e=new st(o,this,t)),this._$AV.push(e),a=i[++n]}r!==a?.index&&(o=W.nextNode(),r++)}return W.currentNode=C,s}p(t){let e=0;for(const i of this._$AV)void 0!==i&&(void 0!==i.strings?(i._$AI(t,i,e),e+=i.strings.length-2):i._$AI(t[e])),e++}}class Q{get _$AU(){return this._$AM?._$AU??this._$Cv}constructor(t,e,i,s){this.type=2,this._$AH=q,this._$AN=void 0,this._$AA=t,this._$AB=e,this._$AM=i,this.options=s,this._$Cv=s?.isConnected??!0}get parentNode(){let t=this._$AA.parentNode;const e=this._$AM;return void 0!==e&&11===t?.nodeType&&(t=e.parentNode),t}get startNode(){return this._$AA}get endNode(){return this._$AB}_$AI(t,e=this){t=Y(this,t,e),O(t)?t===q||null==t||""===t?(this._$AH!==q&&this._$AR(),this._$AH=q):t!==this._$AH&&t!==H&&this._(t):void 0!==t._$litType$?this.$(t):void 0!==t.nodeType?this.T(t):(t=>R(t)||"function"==typeof t?.[Symbol.iterator])(t)?this.k(t):this._(t)}O(t){return this._$AA.parentNode.insertBefore(t,this._$AB)}T(t){this._$AH!==t&&(this._$AR(),this._$AH=this.O(t))}_(t){this._$AH!==q&&O(this._$AH)?this._$AA.nextSibling.data=t:this.T(C.createTextNode(t)),this._$AH=t}$(t){const{values:e,_$litType$:i}=t,s="number"==typeof i?this._$AC(t):(void 0===i.el&&(i.el=X.createElement(G(i.h,i.h[0]),this.options)),i);if(this._$AH?._$AD===s)this._$AH.p(e);else{const t=new Z(s,this),i=t.u(this.options);t.p(e),this.T(i),this._$AH=t}}_$AC(t){let e=j.get(t.strings);return void 0===e&&j.set(t.strings,e=new X(t)),e}k(t){R(this._$AH)||(this._$AH=[],this._$AR());const e=this._$AH;let i,s=0;for(const o of t)s===e.length?e.push(i=new Q(this.O(T()),this.O(T()),this,this.options)):i=e[s],i._$AI(o),s++;s<e.length&&(this._$AR(i&&i._$AB.nextSibling,s),e.length=s)}_$AR(t=this._$AA.nextSibling,e){for(this._$AP?.(!1,!0,e);t!==this._$AB;){const e=x(t).nextSibling;x(t).remove(),t=e}}setConnected(t){void 0===this._$AM&&(this._$Cv=t,this._$AP?.(t))}}class J{get tagName(){return this.element.tagName}get _$AU(){return this._$AM._$AU}constructor(t,e,i,s,o){this.type=1,this._$AH=q,this._$AN=void 0,this.element=t,this.name=e,this._$AM=s,this.options=o,i.length>2||""!==i[0]||""!==i[1]?(this._$AH=Array(i.length-1).fill(new String),this.strings=i):this._$AH=q}_$AI(t,e=this,i,s){const o=this.strings;let r=!1;if(void 0===o)t=Y(this,t,e,0),r=!O(t)||t!==this._$AH&&t!==H,r&&(this._$AH=t);else{const s=t;let n,a;for(t=o[0],n=0;n<o.length-1;n++)a=Y(this,s[i+n],e,n),a===H&&(a=this._$AH[n]),r||=!O(a)||a!==this._$AH[n],a===q?t=q:t!==q&&(t+=(a??"")+o[n+1]),this._$AH[n]=a}r&&!s&&this.j(t)}j(t){t===q?this.element.removeAttribute(this.name):this.element.setAttribute(this.name,t??"")}}class tt extends J{constructor(){super(...arguments),this.type=3}j(t){this.element[this.name]=t===q?void 0:t}}class et extends J{constructor(){super(...arguments),this.type=4}j(t){this.element.toggleAttribute(this.name,!!t&&t!==q)}}class it extends J{constructor(t,e,i,s,o){super(t,e,i,s,o),this.type=5}_$AI(t,e=this){if((t=Y(this,t,e,0)??q)===H)return;const i=this._$AH,s=t===q&&i!==q||t.capture!==i.capture||t.once!==i.once||t.passive!==i.passive,o=t!==q&&(i===q||s);s&&this.element.removeEventListener(this.name,this,i),o&&this.element.addEventListener(this.name,this,t),this._$AH=t}handleEvent(t){"function"==typeof this._$AH?this._$AH.call(this.options?.host??this.element,t):this._$AH.handleEvent(t)}}class st{constructor(t,e,i){this.element=t,this.type=6,this._$AN=void 0,this._$AM=e,this.options=i}get _$AU(){return this._$AM._$AU}_$AI(t){Y(this,t)}}const ot=$.litHtmlPolyfillSupport;ot?.(X,Q),($.litHtmlVersions??=[]).push("3.3.2");const rt=globalThis;
 /**
  * @license
  * Copyright 2017 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
- */class nt extends ${constructor(){super(...arguments),this.renderOptions={host:this},this._$Do=void 0}createRenderRoot(){const t=super.createRenderRoot();return this.renderOptions.renderBefore??=t.firstChild,t}update(t){const e=this.render();this.hasUpdated||(this.renderOptions.isConnected=this.isConnected),super.update(t),this._$Do=((t,e,i)=>{const s=i?.renderBefore??e;let o=s._$litPart$;if(void 0===o){const t=i?.renderBefore??null;s._$litPart$=o=new J(e.insertBefore(O(),t),t,void 0,i??{})}return o._$AI(t),o})(e,this.renderRoot,this.renderOptions)}connectedCallback(){super.connectedCallback(),this._$Do?.setConnected(!0)}disconnectedCallback(){super.disconnectedCallback(),this._$Do?.setConnected(!1)}render(){return j}}nt._$litElement$=!0,nt.finalized=!0,rt.litElementHydrateSupport?.({LitElement:nt});const at=rt.litElementPolyfillSupport;at?.({LitElement:nt}),(rt.litElementVersions??=[]).push("4.2.2");const lt=/^[a-z_]+\.[a-z0-9_]+$/;function ct(t,e=new Set){return"string"==typeof t?lt.test(t)&&e.add(t):Array.isArray(t)?t.forEach(t=>ct(t,e)):t&&"object"==typeof t&&Object.values(t).forEach(t=>ct(t,e)),e}const dt=new Map,ht=new Map;function pt(t,e,i){const s=t/255,o=e/255,r=i/255,n=Math.max(s,o,r),a=Math.min(s,o,r),l=(n+a)/2;if(n===a)return[0,0,l];const c=n-a;let d=0;return d=n===s?((o-r)/c+(o<r?6:0))/6:n===o?((r-s)/c+2)/6:((s-o)/c+4)/6,[360*d,l>.5?c/(2-n-a):c/(n+a),l]}function ut(t,e,i){const[s,o]=pt(t,e,i),r=Math.round(s),n=(r+26)%360,a=o<.08,l=a?10:Math.round(Math.min(48,Math.max(22,100*o*.65))),c=a?12:Math.round(Math.min(78,Math.max(42,100*o*1.08))),d=a?10:Math.round(Math.min(62,Math.max(28,100*o*.85))),h=a?8:Math.round(Math.min(82,Math.max(46,100*o*1.12))),p=a?8:Math.round(Math.min(62,Math.max(28,100*o*.85))),u=a?12:Math.round(Math.min(80,Math.max(44,100*o))),g=a?14:Math.round(Math.min(88,Math.max(58,100*o*1.15)));return{surface:`hsl(${r}, ${l}%, 17%)`,primaryGlow:`hsl(${r}, ${c}%, 42%)`,secondaryGlow:`hsl(${n}, ${d}%, 32%)`,accent:`hsl(${r}, ${g}%, 68%)`,iconBg:`hsl(${r}, ${h}%, 44%)`,pillBg:`hsla(${r}, ${p}%, 19%, 0.88)`,pillBorder:`hsla(${r}, ${u}%, 62%, 0.56)`,dotColor:`hsl(${r}, ${g}%, 72%)`}}function gt(t,e){var i;if(!t)return null;if(dt.has(t))return null!==(i=dt.get(t))&&void 0!==i?i:null;const s=ht.get(t);if(s)return s.add(e),null;const o=new Set([e]);ht.set(t,o);const r=new Image;t.startsWith("/")||t.startsWith("data:")||(r.crossOrigin="anonymous");const n=e=>{const i=ht.get(t);if(ht.delete(t),dt.size>=24){const t=dt.keys().next().value;void 0!==t&&dt.delete(t)}dt.set(t,e),e&&i&&i.forEach(t=>t())};return r.onload=()=>{try{n(function(t){const e=24,i=document.createElement("canvas");i.width=e,i.height=e;const s=i.getContext("2d",{willReadFrequently:!0});if(!s)return null;s.drawImage(t,0,0,e,e);const o=s.getImageData(0,0,e,e).data,r=new Map;let n=0,a=0,l=0,c=0;for(let t=0;t<o.length;t+=4){if(o[t+3]<128)continue;const e=o[t],i=o[t+1],s=o[t+2];n+=e,a+=i,l+=s,c+=1;const[,d,h]=pt(e,i,s);if(h<.08||h>.92)continue;const p=e>>4<<8|i>>4<<4|s>>4,u=r.get(p);u?(u.count+=1,u.r+=e,u.g+=i,u.b+=s,u.satSum+=d):r.set(p,{count:1,r:e,g:i,b:s,satSum:d})}let d=-1,h=null;for(const t of r.values()){const e=t.satSum/t.count,i=t.count*(.35+2.4*e);i>d&&(d=i,h=t)}return h?ut(Math.round(h.r/h.count),Math.round(h.g/h.count),Math.round(h.b/h.count)):c>0?ut(Math.round(n/c),Math.round(a/c),Math.round(l/c)):null}(r))}catch{n(null)}},r.onerror=()=>n(null),r.src=t,null}console.info("%c MEDIA-PLAYER-CARD %c 0.3.0 ","color: white; background: #1db954; font-weight: 700;","color: #1db954; background: white; font-weight: 700;");const mt=1,bt=2,ft=4,_t=8,vt=16,yt=32,$t=128,wt=256,xt=1024,kt=2048,At=4096,St=16384,Et=32768,Pt=262144,Mt={base:"#19332b",primaryGlow:"#247a5b",primaryOpacity:.78,secondaryGlow:"#205963",secondaryOpacity:.55,accent:"#6be3a8",dotColor:"#8fe3b0"},Ct={base:"#1f2630",primaryGlow:"#324052",primaryOpacity:.65,secondaryGlow:"#273342",secondaryOpacity:.45,accent:"#cfd8e3",dotColor:"#cfd8e3"},Ot={base:"#333a43",primaryGlow:"#596575",primaryOpacity:.64,secondaryGlow:"#434d5b",secondaryOpacity:.45,accent:"#cfd8e3",dotColor:"#cfd8e3"},Tt={base:"#1b2128",primaryGlow:"#2d3744",primaryOpacity:.52,secondaryGlow:"#222b36",secondaryOpacity:.36,accent:"#7c8b9c",dotColor:"rgba(255, 255, 255, 0.42)"};function Rt(t){if(!Number.isFinite(t)||t<0)return"0:00";const e=Math.floor(t),i=Math.floor(e/3600),s=Math.floor(e%3600/60),o=e%60;return i>0?`${i}:${String(s).padStart(2,"0")}:${String(o).padStart(2,"0")}`:`${s}:${String(o).padStart(2,"0")}`}function zt(t,e,i){return Math.min(i,Math.max(e,t))}class Ut extends nt{constructor(){super(...arguments),this._selectedEntity="",this._entityIds=new Set,this._artTick=0,this._sourceMenuOpen=!1,this._width=0,this._height=0,this._progressFillEl=null,this._progressKnobEl=null,this._elapsedEl=null,this._remainingEl=null,this._scrubbing=!1,this._scrubPct=0,this._draggingVolume=!1,this._dragVolumeVal=0,this._lastVolumeSentAt=0,this._onVisibilityChange=()=>{document.hidden?this._stopProgressTimer():this.isConnected&&(this._syncProgressDom(),this._scheduleProgressTick())}}static get properties(){return{hass:{attribute:!1},config:{state:!0},_selectedEntity:{state:!0},_artTick:{state:!0},_sourceMenuOpen:{state:!0},_width:{state:!0},_height:{state:!0},_scrubbing:{state:!0},_scrubPct:{state:!0},_draggingVolume:{state:!0},_dragVolumeVal:{state:!0}}}static getConfigElement(){return document.createElement("slick-media-player-card-editor")}static getStubConfig(t){let e="";if(null==t?void 0:t.states){const i=Object.keys(t.states).filter(t=>t.startsWith("media_player."));e=i.find(e=>"playing"===t.states[e].state)||i.find(e=>"unavailable"!==t.states[e].state)||i[0]||""}return{type:"custom:slick-media-player-card",entity:e,use_art_colors:!0,show_progress:!0,show_volume:!0,show_controls:!0,show_source:!0}}getCardSize(){return 4}getGridOptions(){return{rows:4,columns:12,min_rows:2,min_columns:4}}getLayoutOptions(){return{grid_rows:4,grid_columns:4,grid_min_rows:2,grid_min_columns:2}}setConfig(t){var e;if(!t||!t.entity&&!(Array.isArray(t.entities)&&t.entities.length>0))throw new Error("You need to define a media_player entity");const i=t.entity||(null===(e=t.entities)||void 0===e?void 0:e[0])||"",s={use_art_colors:!0,show_progress:!0,show_volume:!0,show_controls:!0,show_source:!0,...t,entity:i},o=this._playerListFromConfig(s);this._selectedEntity&&o.includes(this._selectedEntity)||(this._selectedEntity=i),this.config=s,this._entityIds=ct(this.config)}_playerListFromConfig(t){const e=new Set;if(t.entity&&e.add(t.entity),Array.isArray(t.entities))for(const i of t.entities)"string"==typeof i&&i.includes(".")&&e.add(i);return[...e]}_activeEntityId(){var t;return this._selectedEntity||(null===(t=this.config)||void 0===t?void 0:t.entity)||""}connectedCallback(){super.connectedCallback(),document.addEventListener("visibilitychange",this._onVisibilityChange),this._resizeObserver=new ResizeObserver(t=>{for(const e of t){const t=Math.round(e.contentRect.width),i=Math.round(e.contentRect.height);if(t<=0||i<=0)continue;const s=this._layoutMode(this._width,this._height),o=this._layoutMode(t,i);(0===this._width||s!==o||Math.abs(t-this._width)>=24)&&(this._width=t,this._height=i)}}),this._resizeObserver.observe(this)}disconnectedCallback(){var t;document.removeEventListener("visibilitychange",this._onVisibilityChange),this._stopProgressTimer(),null===(t=this._resizeObserver)||void 0===t||t.disconnect(),this._resizeObserver=void 0,super.disconnectedCallback()}shouldUpdate(t){return function(t,e,i){if(1!==t.size||!t.has("hass"))return!0;const s=t.get("hass");if(!s||!e)return!0;if(s.localize!==e.localize||s.themes!==e.themes)return!0;for(const t of i)if(s.states[t]!==e.states[t])return!0;return!1}(t,this.hass,this._entityIds)}updated(){this._progressFillEl=this.renderRoot.querySelector("#progress-fill"),this._progressKnobEl=this.renderRoot.querySelector("#progress-knob"),this._elapsedEl=this.renderRoot.querySelector("#time-elapsed"),this._remainingEl=this.renderRoot.querySelector("#time-remaining"),this._syncProgressDom(),this._scheduleProgressTick()}_layoutMode(t,e){return e>0&&(e<115||t<210)?"tiny":e>0&&e<210?"small":"large"}_computeCurrentPosition(t){if(!(null==t?void 0:t.attributes))return{pos:0,duration:0};const e=Number(t.attributes.media_duration);if(!Number.isFinite(e)||e<=0)return{pos:0,duration:0};const i=Number(t.attributes.media_position);let s=Number.isFinite(i)?i:0;if("playing"===t.state&&"string"==typeof t.attributes.media_position_updated_at){const e=Date.parse(t.attributes.media_position_updated_at);Number.isFinite(e)&&(s+=Math.max(0,(Date.now()-e)/1e3))}return{pos:zt(s,0,e),duration:e}}_syncProgressDom(){var t,e;if(this._scrubbing)return;const i=null===(e=null===(t=this.hass)||void 0===t?void 0:t.states)||void 0===e?void 0:e[this._activeEntityId()],{pos:s,duration:o}=this._computeCurrentPosition(i);if(o<=0)return;const r=zt(s/o*100,0,100);this._progressFillEl&&(this._progressFillEl.style.width=`${r.toFixed(2)}%`),this._progressKnobEl&&(this._progressKnobEl.style.left=`${r.toFixed(2)}%`),this._elapsedEl&&(this._elapsedEl.textContent=Rt(s)),this._remainingEl&&(this._remainingEl.textContent=`-${Rt(Math.max(0,o-s))}`)}_stopProgressTimer(){void 0!==this._progressTimer&&(window.clearTimeout(this._progressTimer),this._progressTimer=void 0)}_scheduleProgressTick(){var t,e,i,s;if(this._stopProgressTimer(),!this.isConnected||document.hidden||this._scrubbing||!1===(null===(t=this.config)||void 0===t?void 0:t.show_progress))return;const o=null===(i=null===(e=this.hass)||void 0===e?void 0:e.states)||void 0===i?void 0:i[this._activeEntityId()];if(!o||"playing"!==o.state)return;const r=Number(null===(s=o.attributes)||void 0===s?void 0:s.media_duration);if(!Number.isFinite(r)||r<=0)return;const n=1e3-Date.now()%1e3+20;this._progressTimer=window.setTimeout(()=>{this._syncProgressDom(),this._scheduleProgressTick()},Math.max(80,n))}_resolveArtworkUrl(t){var e,i;const s=null===(e=null==t?void 0:t.attributes)||void 0===e?void 0:e.entity_picture_local;if("string"==typeof s&&""!==s.trim())return s.trim();const o=null===(i=null==t?void 0:t.attributes)||void 0===i?void 0:i.entity_picture;return"string"==typeof o&&""!==o.trim()?o.trim():""}_resolveSurface(t,e){if("playing"===t||"buffering"===t){const t=!1!==this.config.use_art_colors&&Boolean(e),i=t?gt(e,()=>{this.isConnected&&(this._artTick+=1)}):null;return i?{base:i.surface,primaryGlow:i.primaryGlow,primaryOpacity:.82,secondaryGlow:i.secondaryGlow,secondaryOpacity:.56,accent:i.accent,dotColor:i.dotColor}:t?Ct:Mt}return"paused"===t?Ot:Tt}_callMediaService(t,e={},i){null==i||i.stopPropagation();const s=this._activeEntityId();this.hass&&s&&this.hass.callService("media_player",t,{entity_id:s,...e})}_openMoreInfo(t,e){null==e||e.stopPropagation();const i=t||this._activeEntityId();i&&this.dispatchEvent(new CustomEvent("hass-more-info",{bubbles:!0,composed:!0,detail:{entityId:i}}))}_handleKeyDown(t,e){"Enter"!==t.key&&" "!==t.key||(t.preventDefault(),e())}_togglePlayPause(t,e){var i;null==e||e.stopPropagation();const s=Number(null===(i=t.attributes)||void 0===i?void 0:i.supported_features)||0;"playing"===t.state?s&mt?this._callMediaService("media_pause"):s&At?this._callMediaService("media_stop"):this._callMediaService("media_play_pause"):s&St?this._callMediaService("media_play"):this._callMediaService("media_play_pause")}_cycleRepeat(t,e){var i;null==e||e.stopPropagation();const s=String((null===(i=t.attributes)||void 0===i?void 0:i.repeat)||"off"),o="off"===s?"all":"all"===s?"one":"off";this._callMediaService("repeat_set",{repeat:o})}_toggleShuffle(t,e){var i;null==e||e.stopPropagation();const s=Boolean(null===(i=t.attributes)||void 0===i?void 0:i.shuffle);this._callMediaService("shuffle_set",{shuffle:!s})}_togglePower(t,e){null==e||e.stopPropagation();const i="off"===t.state||"standby"===t.state;this._callMediaService(i?"turn_on":"turn_off")}_selectSource(t,e){e.stopPropagation(),this._sourceMenuOpen=!1,this._callMediaService("select_source",{source:t})}_toggleGroupMember(t,e,i){var s;i.stopPropagation();const o=this._activeEntityId();if(!o||t===o)return;(Array.isArray(null===(s=e.attributes)||void 0===s?void 0:s.group_members)?e.attributes.group_members:[]).includes(t)?this.hass.callService("media_player","unjoin",{entity_id:t}):this.hass.callService("media_player","join",{entity_id:o,group_members:[t]})}_runPreset(t,e){if(e.stopPropagation(),this.hass){if(t.service){const[e,i]=t.service.split(".");return void(e&&i&&this.hass.callService(e,i,{entity_id:this._activeEntityId(),...t.service_data||{}}))}t.media_content_id&&this._callMediaService("play_media",{media_content_id:t.media_content_id,media_content_type:t.media_content_type||"music"})}}_pctFromPointer(t,e){const i=e.getBoundingClientRect();return i.width<=0?0:zt((t.clientX-i.left)/i.width*100,0,100)}_onProgressDown(t,e){var i;if(!e)return;t.stopPropagation();const s=t.currentTarget;null===(i=s.setPointerCapture)||void 0===i||i.call(s,t.pointerId),this._scrubbing=!0,this._stopProgressTimer(),this._scrubPct=this._pctFromPointer(t,s)}_onProgressMove(t){if(!this._scrubbing)return;t.stopPropagation();const e=t.currentTarget;this._scrubPct=this._pctFromPointer(t,e)}_onProgressUp(t,e){var i;if(!this._scrubbing)return;t.stopPropagation();const s=t.currentTarget,o=this._pctFromPointer(t,s);if(null===(i=s.releasePointerCapture)||void 0===i||i.call(s,t.pointerId),this._scrubbing=!1,this._scrubPct=o,e>0){const t=o/100*e;this._callMediaService("media_seek",{seek_position:Math.round(10*t)/10})}this._scheduleProgressTick()}_onVolumeDown(t){var e;t.stopPropagation();const i=t.currentTarget;null===(e=i.setPointerCapture)||void 0===e||e.call(i,t.pointerId);const s=this._pctFromPointer(t,i)/100;this._draggingVolume=!0,this._dragVolumeVal=s,this._sendVolumeThrottled(s,!0)}_onVolumeMove(t){if(!this._draggingVolume)return;t.stopPropagation();const e=t.currentTarget,i=this._pctFromPointer(t,e)/100;this._dragVolumeVal=i,this._sendVolumeThrottled(i,!1)}_onVolumeUp(t){var e;if(!this._draggingVolume)return;t.stopPropagation();const i=t.currentTarget,s=this._pctFromPointer(t,i)/100;null===(e=i.releasePointerCapture)||void 0===e||e.call(i,t.pointerId),this._draggingVolume=!1,this._dragVolumeVal=s,this._sendVolumeThrottled(s,!0)}_sendVolumeThrottled(t,e){const i=Date.now();!e&&i-this._lastVolumeSentAt<120||(this._lastVolumeSentAt=i,this._callMediaService("volume_set",{volume_level:Math.round(100*zt(t,0,1))/100}))}_stateLabel(t,e){switch(t){case"playing":return e?"Spielt":"Playing";case"paused":return e?"Pausiert":"Paused";case"buffering":return e?"Lädt…":"Buffering…";case"off":return e?"Aus":"Off";case"standby":return"Standby";case"unavailable":return e?"Nicht verfügbar":"Unavailable";default:return e?"Bereit":"Idle"}}_volumeIcon(t,e){return e||t<=.001?"mdi:volume-off":t<.35?"mdi:volume-low":t<.7?"mdi:volume-medium":"mdi:volume-high"}render(){var t,e,i,s,o,r,n,a,l,c,d,h,p;if(!this.config||!this.hass)return L``;const u=this._activeEntityId(),g=u?this.hass.states[u]:void 0,m=(this.hass.language||navigator.language||"de").toLowerCase().startsWith("de"),b=(null==g?void 0:g.state)||"unavailable",f="playing"===b,_="paused"===b,v=f||_||"buffering"===b,y=Number(null===(t=null==g?void 0:g.attributes)||void 0===t?void 0:t.supported_features)||0,$=this._resolveArtworkUrl(g),w=this._resolveSurface(b,$),x=this._playerListFromConfig(this.config),k=this.config.name||String((null===(e=null==g?void 0:g.attributes)||void 0===e?void 0:e.friendly_name)||u.replace(/^media_player\./,"").replace(/_/g," ")),A="string"==typeof(null===(i=null==g?void 0:g.attributes)||void 0===i?void 0:i.media_title)?g.attributes.media_title.trim():"",S="string"==typeof(null===(s=null==g?void 0:g.attributes)||void 0===s?void 0:s.media_artist)?g.attributes.media_artist.trim():"",E="string"==typeof(null===(o=null==g?void 0:g.attributes)||void 0===o?void 0:o.media_album_name)?g.attributes.media_album_name.trim():"",P="string"==typeof(null===(r=null==g?void 0:g.attributes)||void 0===r?void 0:r.source)?g.attributes.source.trim():"string"==typeof(null===(n=null==g?void 0:g.attributes)||void 0===n?void 0:n.app_name)?g.attributes.app_name.trim():"",M=Array.isArray(null===(a=null==g?void 0:g.attributes)||void 0===a?void 0:a.source_list)?g.attributes.source_list.filter(t=>"string"==typeof t&&""!==t.trim()):[],{pos:C,duration:O}=this._computeCurrentPosition(g),T=this._scrubbing?this._scrubPct/100*O:C,R=this._scrubbing?this._scrubPct:O>0?zt(C/O*100,0,100):0,z=Boolean(y&bt)&&O>0,U=Boolean(y&vt),V=Boolean(y&yt),N=Boolean(y&(St|mt|At)),I=Boolean(y&Et),D=Boolean(y&Pt),B=Boolean(y&ft),H=Boolean(y&xt),j=Boolean(y&_t),F=Boolean(y&($t|wt)),q=Boolean(y&kt)&&M.length>0,G="number"==typeof(null===(l=null==g?void 0:g.attributes)||void 0===l?void 0:l.volume_level)?zt(g.attributes.volume_level,0,1):0,W=this._draggingVolume?this._dragVolumeVal:G,K=Boolean(null===(c=null==g?void 0:g.attributes)||void 0===c?void 0:c.is_volume_muted),Q=Boolean(null===(d=null==g?void 0:g.attributes)||void 0===d?void 0:d.shuffle),Y=String((null===(h=null==g?void 0:g.attributes)||void 0===h?void 0:h.repeat)||"off"),Z=this._layoutMode(this._width,this._height),J="tiny"===Z,X="small"===Z,tt=!1!==this.config.show_progress&&O>0&&!J,et=!1!==this.config.show_controls&&!J,it=!1!==this.config.show_volume&&(B||H)&&!J,st=!1!==this.config.show_source&&(Boolean(P)||q),ot=(this.config.group_entities||[]).filter(t=>t!==u&&Boolean(this.hass.states[t])),rt=Array.isArray(null===(p=null==g?void 0:g.attributes)||void 0===p?void 0:p.group_members)?g.attributes.group_members:[],nt=Array.isArray(this.config.presets)?this.config.presets:[],at=!J&&!X&&(ot.length>0||nt.length>0),lt=A||(v?k:this._stateLabel(b,m)),ct=A?[S,J||X?"":E].filter(Boolean).join(" · "):v?"":k;return L`
-      <ha-card
-        class="media-card ${Z} state-${f?"playing":_?"paused":"inactive"}"
-        style="--media-accent: ${w.accent};"
-      >
-        <div class="bg-layer" style="background-color: ${w.base};">
-          <div
-            class="glow glow-primary"
-            style="background-color: ${w.primaryGlow}; opacity: ${w.primaryOpacity};"
-          ></div>
-          <div
-            class="glow glow-secondary"
-            style="background-color: ${w.secondaryGlow}; opacity: ${w.secondaryOpacity};"
-          ></div>
-        </div>
+ */class nt extends w{constructor(){super(...arguments),this.renderOptions={host:this},this._$Do=void 0}createRenderRoot(){const t=super.createRenderRoot();return this.renderOptions.renderBefore??=t.firstChild,t}update(t){const e=this.render();this.hasUpdated||(this.renderOptions.isConnected=this.isConnected),super.update(t),this._$Do=((t,e,i)=>{const s=i?.renderBefore??e;let o=s._$litPart$;if(void 0===o){const t=i?.renderBefore??null;s._$litPart$=o=new Q(e.insertBefore(T(),t),t,void 0,i??{})}return o._$AI(t),o})(e,this.renderRoot,this.renderOptions)}connectedCallback(){super.connectedCallback(),this._$Do?.setConnected(!0)}disconnectedCallback(){super.disconnectedCallback(),this._$Do?.setConnected(!1)}render(){return H}}nt._$litElement$=!0,nt.finalized=!0,rt.litElementHydrateSupport?.({LitElement:nt});const at=rt.litElementPolyfillSupport;at?.({LitElement:nt}),(rt.litElementVersions??=[]).push("4.2.2");const lt=/^[a-z_]+\.[a-z0-9_]+$/;function ct(t,e=new Set){return"string"==typeof t?lt.test(t)&&e.add(t):Array.isArray(t)?t.forEach(t=>ct(t,e)):t&&"object"==typeof t&&Object.values(t).forEach(t=>ct(t,e)),e}const dt=new Map,ht=new Map;function pt(t,e,i){const s=t/255,o=e/255,r=i/255,n=Math.max(s,o,r),a=Math.min(s,o,r),l=n-a,c=(n+a)/2;if(0===l)return[0,0,c,0];let d=0;return d=n===s?((o-r)/l+(o<r?6:0))/6:n===o?((r-s)/l+2)/6:((s-o)/l+4)/6,[360*d,c>.5?l/(2-n-a):l/(n+a),c,l]}function ut(t,e){const i=Math.abs(t-e)%360;return i>180?360-i:i}function bt(t,e,i,s){const[o,r]=pt(t,e,i),n=Math.round(o),a=r<.1;let l=(n+24)%360,c=r;if(s){const[t,e]=pt(s[0],s[1],s[2]);l=Math.round(t),c=e}const d=a?10:Math.round(Math.min(52,Math.max(24,100*r*.72))),h=a?12:Math.round(Math.min(76,Math.max(38,100*r*.98))),p=a?10:Math.round(Math.min(68,Math.max(30,100*c*.9))),u=a?8:Math.round(Math.min(80,Math.max(44,100*r*1.05))),b=a?8:Math.round(Math.min(60,Math.max(28,100*r*.85))),g=a?12:Math.round(Math.min(78,Math.max(42,100*r))),m=a?14:Math.round(Math.min(86,Math.max(54,100*r*1.08)));return{surface:`hsl(${n}, ${d}%, 21%)`,primaryGlow:`hsla(${n}, ${h}%, 44%, 0.65)`,secondaryGlow:`hsla(${l}, ${p}%, 38%, 0.55)`,accent:`hsl(${n}, ${m}%, 68%)`,iconBg:`hsl(${n}, ${u}%, 44%)`,pillBg:`hsla(${n}, ${b}%, 19%, 0.88)`,pillBorder:`hsla(${n}, ${g}%, 60%, 0.54)`,dotColor:`hsl(${n}, ${m}%, 72%)`}}function gt(t,e){var i;if(!t)return null;if(dt.has(t))return null!==(i=dt.get(t))&&void 0!==i?i:null;const s=ht.get(t);if(s)return s.add(e),null;const o=new Set([e]);ht.set(t,o);const r=new Image;t.startsWith("/")||t.startsWith("data:")||(r.crossOrigin="anonymous");const n=e=>{const i=ht.get(t);if(ht.delete(t),dt.size>=24){const t=dt.keys().next().value;void 0!==t&&dt.delete(t)}dt.set(t,e),e&&i&&i.forEach(t=>t())};return r.onload=()=>{try{n(function(t){const e=24,i=document.createElement("canvas");i.width=e,i.height=e;const s=i.getContext("2d",{willReadFrequently:!0});if(!s)return null;s.drawImage(t,0,0,e,e);const o=s.getImageData(0,0,e,e).data,r=24,n=Array.from({length:r},()=>({weight:0,count:0,r:0,g:0,b:0,hueSum:0}));let a=0,l=0,c=0,d=0;for(let t=0;t<o.length;t+=4){if(o[t+3]<128)continue;const e=o[t],i=o[t+1],s=o[t+2];a+=e,l+=i,c+=s,d+=1;const[h,,p,u]=pt(e,i,s);if(p<.11||p>.88||u<.08)continue;const b=1-1.1*Math.abs(p-.48),g=(.35+1.9*u)*Math.max(.25,b),m=n[Math.floor(h%360/360*r)%r];m.weight+=g,m.count+=1,m.r+=e*g,m.g+=i*g,m.b+=s*g,m.hueSum+=h*g}let h=-1,p=0;for(let t=0;t<r;t++){const e=n[(t+r-1)%r],i=n[t],s=n[(t+1)%r],o=i.weight+.45*e.weight+.45*s.weight;i.count>0&&o>p&&(p=o,h=t)}if(h>=0){const t=n[h],e=Math.round(t.r/t.weight),i=Math.round(t.g/t.weight),s=Math.round(t.b/t.weight),o=t.hueSum/t.weight;let a=null;for(let t=0;t<r;t++){const e=n[t];e.count<4||e.weight<=0||ut(o,e.hueSum/e.weight)>=45&&(!a||e.weight>a.weight)&&(a=e)}return bt(e,i,s,a?[Math.round(a.r/a.weight),Math.round(a.g/a.weight),Math.round(a.b/a.weight)]:void 0)}return d>0?bt(Math.round(a/d),Math.round(l/d),Math.round(c/d)):null}(r))}catch{n(null)}},r.onerror=()=>n(null),r.src=t,null}console.info("%c MEDIA-PLAYER-CARD %c 0.4.0 ","color: white; background: #1db954; font-weight: 700;","color: #1db954; background: white; font-weight: 700;");const mt=1,_t=2,ft=4,vt=8,yt=16,wt=32,$t=128,xt=256,kt=1024,At=2048,St=4096,Et=16384,Pt=32768,Mt=131072,Ct=262144,Tt=new Set(["media-source://ai_task","media-source://camera","media-source://image","media-source://image_upload","media-source://tts","media-source://unifiprotect"]),Ot={playlists:"Playlists",radio:"Radio",albums:"Alben",artists:"Künstler",tracks:"Titel",podcasts:"Podcasts",audiobooks:"Hörbücher"},Rt={playlists:"mdi:playlist-music",radio:"mdi:radio",albums:"mdi:album",artists:"mdi:account-music",tracks:"mdi:music-note",podcasts:"mdi:podcast",audiobooks:"mdi:book-music"};function It(t,e){return`radial-gradient(78% 68% at 12% 10%, ${t} 0%, transparent 72%), radial-gradient(66% 58% at 92% 92%, ${e} 0%, transparent 70%), linear-gradient(180deg, rgba(0,0,0,0.04), rgba(0,0,0,0.24))`}const zt={base:"#19332b",bgImage:It("rgba(36, 122, 91, 0.55)","rgba(32, 89, 99, 0.36)"),accent:"#6be3a8",dotColor:"#8fe3b0"},Lt={base:"#363e48",bgImage:It("rgba(110, 124, 140, 0.38)","rgba(72, 82, 94, 0.28)"),accent:"#cfd8e3",dotColor:"#cfd8e3"},Vt={base:"#1b2128",bgImage:It("rgba(54, 66, 80, 0.30)","rgba(34, 43, 54, 0.22)"),accent:"#7c8b9c",dotColor:"rgba(255, 255, 255, 0.42)"};function Dt(t){return{base:t.surface,bgImage:It(t.primaryGlow,t.secondaryGlow),accent:t.accent,dotColor:t.dotColor}}function Ut(t){if(!Number.isFinite(t)||t<0)return"0:00";const e=Math.floor(t),i=Math.floor(e/3600),s=Math.floor(e%3600/60),o=e%60;return i>0?`${i}:${String(s).padStart(2,"0")}:${String(o).padStart(2,"0")}`:`${s}:${String(o).padStart(2,"0")}`}function Bt(t,e,i){return Math.min(i,Math.max(e,t))}class Nt extends nt{constructor(){super(...arguments),this._selectedEntity="",this._entityIds=new Set,this._artTick=0,this._lastArtPalette=null,this._sourceMenuOpen=!1,this._browseOpen=!1,this._browseLoading=!1,this._browseError="",this._browseCategories=[],this._browseStack=[],this._browseActiveTabId="",this._browseFilter="",this._browseRequestToken=0,this._isVisible=!0,this._width=0,this._height=0,this._progressFillEl=null,this._elapsedEl=null,this._remainingEl=null,this._volFillEl=null,this._volPctEl=null,this._scrubbing=!1,this._draggingVolume=!1,this._localVolume=0,this._volumeLockUntil=0,this._lastVolumeSentAt=0,this._onVisibilityChange=()=>{document.hidden||!this._isVisible?this._stopProgressTimer():this.isConnected&&(this._syncProgressDom(),this._scheduleProgressTick())}}static get properties(){return{hass:{attribute:!1},config:{state:!0},_selectedEntity:{state:!0},_artTick:{state:!0},_sourceMenuOpen:{state:!0},_browseOpen:{state:!0},_browseLoading:{state:!0},_browseError:{state:!0},_browseCategories:{state:!0},_browseStack:{state:!0},_browseActiveTabId:{state:!0},_browseFilter:{state:!0},_width:{state:!0},_height:{state:!0}}}static getConfigElement(){return document.createElement("slick-media-player-card-editor")}static getStubConfig(t){let e="";if(null==t?void 0:t.states){const i=Object.keys(t.states).filter(t=>t.startsWith("media_player."));e=i.find(e=>"playing"===t.states[e].state)||i.find(e=>"unavailable"!==t.states[e].state)||i[0]||""}return{type:"custom:slick-media-player-card",entity:e,use_art_colors:!0,show_progress:!0,show_volume:!0,show_controls:!0,show_source:!0}}getCardSize(){return 4}getGridOptions(){return{rows:4,columns:12,min_rows:2,min_columns:4}}getLayoutOptions(){return{grid_rows:4,grid_columns:4,grid_min_rows:2,grid_min_columns:2}}setConfig(t){var e;if(!t||!t.entity&&!(Array.isArray(t.entities)&&t.entities.length>0))throw new Error("You need to define a media_player entity");const i=t.entity||(null===(e=t.entities)||void 0===e?void 0:e[0])||"",s={use_art_colors:!0,show_progress:!0,show_volume:!0,show_controls:!0,show_source:!0,...t,entity:i},o=this._playerListFromConfig(s);this._selectedEntity&&o.includes(this._selectedEntity)||(this._selectedEntity=i),this.config=s,this._entityIds=ct(this.config)}_playerListFromConfig(t){const e=new Set;if(t.entity&&e.add(t.entity),Array.isArray(t.entities))for(const i of t.entities)"string"==typeof i&&i.includes(".")&&e.add(i);return[...e]}_activeEntityId(){var t;return this._selectedEntity||(null===(t=this.config)||void 0===t?void 0:t.entity)||""}connectedCallback(){super.connectedCallback(),document.addEventListener("visibilitychange",this._onVisibilityChange),"undefined"!=typeof IntersectionObserver&&(this._intersectionObserver=new IntersectionObserver(t=>{const e=t.some(t=>t.isIntersecting&&t.intersectionRatio>0);e!==this._isVisible&&(this._isVisible=e,e?(this._syncProgressDom(),this._scheduleProgressTick()):this._stopProgressTimer())},{threshold:.01}),this._intersectionObserver.observe(this)),this._resizeObserver=new ResizeObserver(t=>{for(const e of t){const t=Math.round(e.contentRect.width),i=Math.round(e.contentRect.height);if(t<=0||i<=0)continue;const s=this._layoutMode(this._width,this._height),o=this._layoutMode(t,i);(0===this._width||s!==o||Math.abs(t-this._width)>=28)&&(this._width=t,this._height=i)}}),this._resizeObserver.observe(this)}disconnectedCallback(){var t,e;document.removeEventListener("visibilitychange",this._onVisibilityChange),this._stopProgressTimer(),null===(t=this._intersectionObserver)||void 0===t||t.disconnect(),this._intersectionObserver=void 0,null===(e=this._resizeObserver)||void 0===e||e.disconnect(),this._resizeObserver=void 0,super.disconnectedCallback()}shouldUpdate(t){return function(t,e,i){if(1!==t.size||!t.has("hass"))return!0;const s=t.get("hass");if(!s||!e)return!0;if(s.localize!==e.localize||s.themes!==e.themes)return!0;for(const t of i)if(s.states[t]!==e.states[t])return!0;return!1}(t,this.hass,this._entityIds)}updated(){this._progressFillEl=this.renderRoot.querySelector("#progress-fill"),this._elapsedEl=this.renderRoot.querySelector("#time-elapsed"),this._remainingEl=this.renderRoot.querySelector("#time-remaining"),this._volFillEl=this.renderRoot.querySelector("#vol-fill"),this._volPctEl=this.renderRoot.querySelector("#vol-pct"),this._syncProgressDom(),this._syncVolumeDomFromHass(),this._scheduleProgressTick()}_layoutMode(t,e){return e>0&&(e<115||t<210)?"tiny":e>0&&e<200&&!this._browseOpen?"small":"large"}_computeCurrentPosition(t){if(!(null==t?void 0:t.attributes))return{pos:0,duration:0};const e=Number(t.attributes.media_duration);if(!Number.isFinite(e)||e<=0)return{pos:0,duration:0};const i=Number(t.attributes.media_position);let s=Number.isFinite(i)?i:0;if("playing"===t.state&&"string"==typeof t.attributes.media_position_updated_at){const e=Date.parse(t.attributes.media_position_updated_at);Number.isFinite(e)&&(s+=Math.max(0,(Date.now()-e)/1e3))}return{pos:Bt(s,0,e),duration:e}}_applyProgressDom(t,e){const i=e>0?Bt(t/e,0,1):0;this._progressFillEl&&(this._progressFillEl.style.transform=`scaleX(${i.toFixed(4)})`),this._elapsedEl&&(this._elapsedEl.textContent=Ut(t)),this._remainingEl&&(this._remainingEl.textContent=`-${Ut(Math.max(0,e-t))}`)}_syncProgressDom(){var t,e;if(this._scrubbing)return;const i=null===(e=null===(t=this.hass)||void 0===t?void 0:t.states)||void 0===e?void 0:e[this._activeEntityId()],{pos:s,duration:o}=this._computeCurrentPosition(i);o>0&&this._applyProgressDom(s,o)}_stopProgressTimer(){void 0!==this._progressTimer&&(window.clearTimeout(this._progressTimer),this._progressTimer=void 0)}_scheduleProgressTick(){var t,e,i,s;if(this._stopProgressTimer(),!this.isConnected||document.hidden||!this._isVisible||this._scrubbing||!1===(null===(t=this.config)||void 0===t?void 0:t.show_progress))return;const o=null===(i=null===(e=this.hass)||void 0===e?void 0:e.states)||void 0===i?void 0:i[this._activeEntityId()];if(!o||"playing"!==o.state)return;const r=Number(null===(s=o.attributes)||void 0===s?void 0:s.media_duration);if(!Number.isFinite(r)||r<=0)return;const n=1e3-Date.now()%1e3+25;this._progressTimer=window.setTimeout(()=>{this._syncProgressDom(),this._scheduleProgressTick()},Math.max(100,n))}_resolveArtworkUrl(t){var e,i;const s=null===(e=null==t?void 0:t.attributes)||void 0===e?void 0:e.entity_picture_local;if("string"==typeof s&&""!==s.trim())return s.trim();const o=null===(i=null==t?void 0:t.attributes)||void 0===i?void 0:i.entity_picture;return"string"==typeof o&&""!==o.trim()?o.trim():""}_resolveSurface(t,e){if("playing"===t||"buffering"===t){const t=!1!==this.config.use_art_colors&&Boolean(e),i=t?gt(e,()=>{this.isConnected&&(this._artTick+=1)}):null;return i?(this._lastArtPalette=i,Dt(i)):t&&this._lastArtPalette?Dt(this._lastArtPalette):zt}return"paused"===t?Lt:Vt}async _browseMedia(t,e){const i=this._activeEntityId();if(!this.hass||"function"!=typeof this.hass.callWS||!i)return null;const s={type:"media_player/browse_media",entity_id:i};return void 0!==t&&void 0!==e&&(s.media_content_id=t,s.media_content_type=e),this.hass.callWS(s)}_filterAudioCategories(t){const e=t.filter(t=>!Tt.has(t.media_content_id));return e.length>0?e:t}_localizeCategoryTitle(t,e){return e&&Ot[t.media_content_id]?Ot[t.media_content_id]:t.title}async _toggleBrowse(t){if(null==t||t.stopPropagation(),this._sourceMenuOpen=!1,this._browseOpen)return this._browseOpen=!1,void(this._browseFilter="");if(this._browseOpen=!0,this._browseFilter="",this._browseError="",this._browseCategories.length>0&&this._browseStack.length>0)return;const e=++this._browseRequestToken;this._browseLoading=!0;try{const t=await this._browseMedia();if(e!==this._browseRequestToken)return;const i=this._filterAudioCategories((null==t?void 0:t.children)||[]);this._browseCategories=i;const s=i.find(t=>"playlists"===t.media_content_id||/playlist/i.test(t.title))||i.find(t=>t.can_expand)||null;if(s){this._browseActiveTabId=s.media_content_id;const i=await this._browseMedia(s.media_content_id,s.media_content_type);if(e!==this._browseRequestToken)return;this._browseStack=i?[i]:[t]}else t&&(this._browseStack=[t])}catch(t){e===this._browseRequestToken&&(this._browseError=String((null==t?void 0:t.message)||"Bibliothek konnte nicht geladen werden"))}finally{e===this._browseRequestToken&&(this._browseLoading=!1)}}async _openBrowseCategory(t,e){null==e||e.stopPropagation();const i=++this._browseRequestToken;this._browseActiveTabId=t.media_content_id,this._browseFilter="",this._browseError="",this._browseLoading=!0;try{const e=await this._browseMedia(t.media_content_id,t.media_content_type);if(i!==this._browseRequestToken)return;e&&(this._browseStack=[e])}catch(t){i===this._browseRequestToken&&(this._browseError=String((null==t?void 0:t.message)||"Laden fehlgeschlagen"))}finally{i===this._browseRequestToken&&(this._browseLoading=!1)}}async _expandBrowseItem(t,e){null==e||e.stopPropagation();const i=++this._browseRequestToken;this._browseFilter="",this._browseError="",this._browseLoading=!0;try{const e=await this._browseMedia(t.media_content_id,t.media_content_type);if(i!==this._browseRequestToken)return;e&&(this._browseStack=[...this._browseStack,e])}catch(t){i===this._browseRequestToken&&(this._browseError=String((null==t?void 0:t.message)||"Ordner konnte nicht geöffnet werden"))}finally{i===this._browseRequestToken&&(this._browseLoading=!1)}}_browseBack(t){null==t||t.stopPropagation(),this._browseFilter="",this._browseStack.length>1&&(this._browseStack=this._browseStack.slice(0,-1))}_playBrowseItem(t,e){null==e||e.stopPropagation(),this._callMediaService("play_media",{media_content_id:t.media_content_id,media_content_type:t.media_content_type}),this._browseOpen=!1}_callMediaService(t,e={},i){null==i||i.stopPropagation();const s=this._activeEntityId();this.hass&&s&&this.hass.callService("media_player",t,{entity_id:s,...e})}_openMoreInfo(t,e){null==e||e.stopPropagation();const i=t||this._activeEntityId();i&&this.dispatchEvent(new CustomEvent("hass-more-info",{bubbles:!0,composed:!0,detail:{entityId:i}}))}_handleKeyDown(t,e){"Enter"!==t.key&&" "!==t.key||(t.preventDefault(),e())}_togglePlayPause(t,e){var i;null==e||e.stopPropagation();const s=Number(null===(i=t.attributes)||void 0===i?void 0:i.supported_features)||0;"playing"===t.state?s&mt?this._callMediaService("media_pause"):s&St?this._callMediaService("media_stop"):this._callMediaService("media_play_pause"):s&Et?this._callMediaService("media_play"):this._callMediaService("media_play_pause")}_cycleRepeat(t,e){var i;null==e||e.stopPropagation();const s=String((null===(i=t.attributes)||void 0===i?void 0:i.repeat)||"off"),o="off"===s?"all":"all"===s?"one":"off";this._callMediaService("repeat_set",{repeat:o})}_toggleShuffle(t,e){var i;null==e||e.stopPropagation();const s=Boolean(null===(i=t.attributes)||void 0===i?void 0:i.shuffle);this._callMediaService("shuffle_set",{shuffle:!s})}_togglePower(t,e){null==e||e.stopPropagation();const i="off"===t.state||"standby"===t.state;this._callMediaService(i?"turn_on":"turn_off")}_selectSource(t,e){e.stopPropagation(),this._sourceMenuOpen=!1,this._callMediaService("select_source",{source:t})}_toggleGroupMember(t,e,i){var s;i.stopPropagation();const o=this._activeEntityId();if(!o||t===o)return;(Array.isArray(null===(s=e.attributes)||void 0===s?void 0:s.group_members)?e.attributes.group_members:[]).includes(t)?this.hass.callService("media_player","unjoin",{entity_id:t}):this.hass.callService("media_player","join",{entity_id:o,group_members:[t]})}_runPreset(t,e){if(e.stopPropagation(),this.hass){if(t.service){const[e,i]=t.service.split(".");return void(e&&i&&this.hass.callService(e,i,{entity_id:this._activeEntityId(),...t.service_data||{}}))}t.media_content_id&&this._callMediaService("play_media",{media_content_id:t.media_content_id,media_content_type:t.media_content_type||"music"})}}_ratioFromPointer(t,e){const i=e.getBoundingClientRect();return i.width<=0?0:Bt((t.clientX-i.left)/i.width,0,1)}_onProgressDown(t,e,i){var s;if(!e||i<=0)return;t.stopPropagation();const o=t.currentTarget;null===(s=o.setPointerCapture)||void 0===s||s.call(o,t.pointerId),this._scrubbing=!0,this._stopProgressTimer();const r=this._ratioFromPointer(t,o);this._applyProgressDom(r*i,i)}_onProgressMove(t,e){if(!this._scrubbing||e<=0)return;t.stopPropagation();const i=t.currentTarget,s=this._ratioFromPointer(t,i);this._applyProgressDom(s*e,e)}_onProgressUp(t,e){var i;if(!this._scrubbing)return;t.stopPropagation();const s=t.currentTarget,o=this._ratioFromPointer(t,s);if(null===(i=s.releasePointerCapture)||void 0===i||i.call(s,t.pointerId),this._scrubbing=!1,e>0){const t=o*e;this._applyProgressDom(t,e),this._callMediaService("media_seek",{seek_position:Math.round(10*t)/10})}this._scheduleProgressTick()}_applyVolumeDom(t){const e=Bt(t,0,1);this._volFillEl&&(this._volFillEl.style.transform=`scaleX(${e.toFixed(4)})`),this._volPctEl&&(this._volPctEl.textContent=`${Math.round(100*e)}%`)}_syncVolumeDomFromHass(){var t,e,i;if(this._draggingVolume||Date.now()<this._volumeLockUntil)return;const s=null===(e=null===(t=this.hass)||void 0===t?void 0:t.states)||void 0===e?void 0:e[this._activeEntityId()],o="number"==typeof(null===(i=null==s?void 0:s.attributes)||void 0===i?void 0:i.volume_level)?Bt(s.attributes.volume_level,0,1):0;this._localVolume=o,this._applyVolumeDom(o)}_onVolumeDown(t){var e;t.stopPropagation();const i=t.currentTarget;null===(e=i.setPointerCapture)||void 0===e||e.call(i,t.pointerId);const s=this._ratioFromPointer(t,i);this._draggingVolume=!0,this._localVolume=s,this._applyVolumeDom(s)}_onVolumeMove(t){if(!this._draggingVolume)return;t.stopPropagation();const e=t.currentTarget,i=this._ratioFromPointer(t,e);this._localVolume=i,this._applyVolumeDom(i),this._sendVolumeThrottled(i,!1)}_onVolumeUp(t){var e;if(!this._draggingVolume)return;t.stopPropagation();const i=t.currentTarget,s=this._ratioFromPointer(t,i);null===(e=i.releasePointerCapture)||void 0===e||e.call(i,t.pointerId),this._draggingVolume=!1,this._localVolume=s,this._volumeLockUntil=Date.now()+900,this._applyVolumeDom(s),this._sendVolumeThrottled(s,!0)}_stepVolume(t,e,i){var s,o,r,n;if(i.stopPropagation(),!e)return void this._callMediaService(t>0?"volume_up":"volume_down");const a=Date.now()<this._volumeLockUntil?this._localVolume:"number"==typeof(null===(n=null===(r=null===(o=null===(s=this.hass)||void 0===s?void 0:s.states)||void 0===o?void 0:o[this._activeEntityId()])||void 0===r?void 0:r.attributes)||void 0===n?void 0:n.volume_level)?this.hass.states[this._activeEntityId()].attributes.volume_level:this._localVolume,l=Bt(Math.round(20*(a+t))/20,0,1);this._localVolume=l,this._volumeLockUntil=Date.now()+900,this._applyVolumeDom(l),this._sendVolumeThrottled(l,!0)}_sendVolumeThrottled(t,e){const i=Date.now();!e&&i-this._lastVolumeSentAt<280||(this._lastVolumeSentAt=i,this._callMediaService("volume_set",{volume_level:Math.round(100*Bt(t,0,1))/100}))}_stateLabel(t,e){switch(t){case"playing":return e?"Spielt":"Playing";case"paused":return e?"Pausiert":"Paused";case"buffering":return e?"Lädt…":"Buffering…";case"off":return e?"Aus":"Off";case"standby":return"Standby";case"unavailable":return e?"Nicht verfügbar":"Unavailable";default:return e?"Bereit":"Idle"}}_volumeIcon(t,e){return e||t<=.001?"mdi:volume-off":t<.35?"mdi:volume-low":t<.7?"mdi:volume-medium":"mdi:volume-high"}_renderLibraryDrawer(t){const e=this._browseStack[this._browseStack.length-1],i=(null==e?void 0:e.children)||[],s=this._browseFilter.trim().toLowerCase(),o=(s?i.filter(t=>t.title.toLowerCase().includes(s)):i).slice(0,40);return F`
+      <div class="library-drawer" @click=${t=>t.stopPropagation()}>
+        ${this._browseCategories.length>0?F`
+          <div class="lib-tabs">
+            ${this._browseCategories.slice(0,7).map(e=>F`
+              <button
+                type="button"
+                class="lib-tab ${this._browseActiveTabId===e.media_content_id?"active":""}"
+                @click=${t=>this._openBrowseCategory(e,t)}
+              >
+                <ha-icon icon="${Rt[e.media_content_id]||"mdi:music-box-multiple"}"></ha-icon>
+                <span>${this._localizeCategoryTitle(e,t)}</span>
+              </button>
+            `)}
+          </div>
+        `:""}
 
+        ${this._browseStack.length>1||i.length>8?F`
+          <div class="lib-bar">
+            ${this._browseStack.length>1?F`
+              <button type="button" class="lib-back" @click=${t=>this._browseBack(t)}>
+                <ha-icon icon="mdi:chevron-left"></ha-icon>
+                <span>${(null==e?void 0:e.title)||(t?"Zurück":"Back")}</span>
+              </button>
+            `:""}
+            ${i.length>8?F`
+              <input
+                type="search"
+                class="lib-search"
+                placeholder="${t?"Filtern…":"Filter…"}"
+                .value=${this._browseFilter}
+                @input=${t=>{this._browseFilter=t.target.value}}
+              />
+            `:""}
+          </div>
+        `:""}
+
+        <div class="lib-list">
+          ${this._browseLoading?F`
+            <div class="lib-empty">${t?"Lade Bibliothek…":"Loading library…"}</div>
+          `:this._browseError?F`
+            <div class="lib-empty">${this._browseError}</div>
+          `:0===o.length?F`
+            <div class="lib-empty">${t?"Keine Einträge gefunden":"No items found"}</div>
+          `:o.map(e=>F`
+            <div
+              class="lib-item"
+              role="button"
+              tabindex="0"
+              @click=${t=>e.can_play?this._playBrowseItem(e,t):this._expandBrowseItem(e,t)}
+              @keydown=${t=>this._handleKeyDown(t,()=>e.can_play?this._playBrowseItem(e):this._expandBrowseItem(e))}
+            >
+              <div class="lib-thumb">
+                ${e.thumbnail?F`
+                  <img src="${e.thumbnail}" alt="" loading="lazy" />
+                `:F`
+                  <ha-icon icon="${e.can_play?"mdi:playlist-play":"mdi:folder-music"}"></ha-icon>
+                `}
+              </div>
+              <span class="lib-item-title">${e.title}</span>
+              ${e.can_play?F`
+                <button
+                  type="button"
+                  class="lib-action-btn play-mini"
+                  title="${t?"Abspielen":"Play"}"
+                  @click=${t=>this._playBrowseItem(e,t)}
+                >
+                  <ha-icon icon="mdi:play"></ha-icon>
+                </button>
+              `:""}
+              ${e.can_expand?F`
+                <button
+                  type="button"
+                  class="lib-action-btn"
+                  title="${t?"Öffnen":"Open"}"
+                  @click=${t=>this._expandBrowseItem(e,t)}
+                >
+                  <ha-icon icon="mdi:chevron-right"></ha-icon>
+                </button>
+              `:""}
+            </div>
+          `)}
+        </div>
+      </div>
+    `}render(){var t,e,i,s,o,r,n,a,l,c,d,h,p;if(!this.config||!this.hass)return F``;const u=this._activeEntityId(),b=u?this.hass.states[u]:void 0,g=(this.hass.language||navigator.language||"de").toLowerCase().startsWith("de"),m=(null==b?void 0:b.state)||"unavailable",_="playing"===m,f="paused"===m,v=_||f||"buffering"===m,y=Number(null===(t=null==b?void 0:b.attributes)||void 0===t?void 0:t.supported_features)||0,w=this._resolveArtworkUrl(b),$=this._resolveSurface(m,w),x=this._playerListFromConfig(this.config),k=this.config.name||String((null===(e=null==b?void 0:b.attributes)||void 0===e?void 0:e.friendly_name)||u.replace(/^media_player\./,"").replace(/_/g," ")),A="string"==typeof(null===(i=null==b?void 0:b.attributes)||void 0===i?void 0:i.media_title)?b.attributes.media_title.trim():"",S="string"==typeof(null===(s=null==b?void 0:b.attributes)||void 0===s?void 0:s.media_artist)?b.attributes.media_artist.trim():"",E="string"==typeof(null===(o=null==b?void 0:b.attributes)||void 0===o?void 0:o.media_album_name)?b.attributes.media_album_name.trim():"",P="string"==typeof(null===(r=null==b?void 0:b.attributes)||void 0===r?void 0:r.source)?b.attributes.source.trim():"string"==typeof(null===(n=null==b?void 0:b.attributes)||void 0===n?void 0:n.app_name)?b.attributes.app_name.trim():"",M=Array.isArray(null===(a=null==b?void 0:b.attributes)||void 0===a?void 0:a.source_list)?b.attributes.source_list.filter(t=>"string"==typeof t&&""!==t.trim()):[],{pos:C,duration:T}=this._computeCurrentPosition(b),O=T>0?Bt(C/T,0,1):0,R=Boolean(y&_t)&&T>0,I=Boolean(y&yt),z=Boolean(y&wt),L=Boolean(y&(Et|mt|St)),V=Boolean(y&Pt),D=Boolean(y&Ct),U=Boolean(y&ft),B=Boolean(y&kt),N=Boolean(y&vt),H=Boolean(y&($t|xt)),q=Boolean(y&Mt)&&"function"==typeof this.hass.callWS,j=Boolean(y&At)&&M.length>0,W="number"==typeof(null===(l=null==b?void 0:b.attributes)||void 0===l?void 0:l.volume_level)?Bt(b.attributes.volume_level,0,1):0,G=this._draggingVolume||Date.now()<this._volumeLockUntil?this._localVolume:W,K=Boolean(null===(c=null==b?void 0:b.attributes)||void 0===c?void 0:c.is_volume_muted),X=Boolean(null===(d=null==b?void 0:b.attributes)||void 0===d?void 0:d.shuffle),Y=String((null===(h=null==b?void 0:b.attributes)||void 0===h?void 0:h.repeat)||"off"),Z=this._layoutMode(this._width,this._height),Q="tiny"===Z,J="small"===Z,tt=!1!==this.config.show_progress&&T>0&&!Q,et=!1!==this.config.show_controls&&!Q,it=!1!==this.config.show_volume&&(U||B)&&!Q,st=!1!==this.config.show_source&&(Boolean(P)||j),ot=(this.config.group_entities||[]).filter(t=>t!==u&&Boolean(this.hass.states[t])),rt=Array.isArray(null===(p=null==b?void 0:b.attributes)||void 0===p?void 0:p.group_members)?b.attributes.group_members:[],nt=Array.isArray(this.config.presets)?this.config.presets:[],at=!Q&&!J&&(ot.length>0||nt.length>0),lt=A||(v?k:this._stateLabel(m,g)),ct=A?[S,Q||J?"":E].filter(Boolean).join(" · "):v?"":k;return F`
+      <ha-card
+        class="media-card ${Z} state-${_?"playing":f?"paused":"inactive"}"
+        style="--media-accent: ${$.accent}; background-color: ${$.base}; background-image: ${$.bgImage};"
+      >
         <div class="container">
           <!-- TOP HEADER BAR -->
-          ${J?"":L`
+          ${Q?"":F`
             <div class="header">
               <div class="header-left">
-                ${x.length>1?L`
+                ${x.length>1?F`
                   <div class="player-switcher">
-                    ${x.map(t=>{var e;const i=this.hass.states[t],s="playing"===(null==i?void 0:i.state),o=String((null===(e=null==i?void 0:i.attributes)||void 0===e?void 0:e.friendly_name)||t.replace(/^media_player\./,""));return L`
+                    ${x.map(t=>{var e;const i=this.hass.states[t],s="playing"===(null==i?void 0:i.state),o=String((null===(e=null==i?void 0:i.attributes)||void 0===e?void 0:e.friendly_name)||t.replace(/^media_player\./,""));return F`
                         <button
                           type="button"
                           class="player-pill ${t===u?"selected":""}"
-                          @click=${e=>{e.stopPropagation(),this._selectedEntity=t,this._sourceMenuOpen=!1}}
+                          @click=${e=>{e.stopPropagation(),this._selectedEntity=t,this._sourceMenuOpen=!1,this._browseCategories=[],this._browseStack=[],this._browseOpen=!1}}
                         >
-                          ${s?L`<span class="mini-live-dot"></span>`:""}
+                          ${s?F`<span class="mini-live-dot"></span>`:""}
                           <span>${o}</span>
                         </button>
                       `})}
                   </div>
-                `:L`
+                `:F`
                   <div
                     class="title interactive"
                     role="button"
@@ -67,30 +140,42 @@ const w=globalThis,x=t=>t,k=w.trustedTypes,A=k?k.createPolicy("lit-html",{create
               </div>
 
               <div class="header-right">
-                ${st&&(P||q)?L`
+                ${q?F`
                   <button
                     type="button"
-                    class="metric-pill ${q?"clickable":""}"
-                    title="${m?"Quelle wählen":"Select source"}"
-                    @click=${t=>{t.stopPropagation(),q&&(this._sourceMenuOpen=!this._sourceMenuOpen)}}
+                    class="metric-pill browse-pill ${this._browseOpen?"active":""}"
+                    title="${g?"Playlists & Bibliothek":"Playlists & Library"}"
+                    @click=${t=>this._toggleBrowse(t)}
+                  >
+                    <ha-icon icon="${this._browseOpen?"mdi:close":"mdi:playlist-music"}"></ha-icon>
+                    <span>${this._browseOpen?g?"Schließen":"Close":"Playlists"}</span>
+                  </button>
+                `:""}
+
+                ${st&&!this._browseOpen&&(P||j)?F`
+                  <button
+                    type="button"
+                    class="metric-pill ${j?"clickable":""}"
+                    title="${g?"Quelle wählen":"Select source"}"
+                    @click=${t=>{t.stopPropagation(),j&&(this._sourceMenuOpen=!this._sourceMenuOpen)}}
                   >
                     <ha-icon icon="mdi:cast-audio"></ha-icon>
-                    <span>${P||(m?"Quelle":"Source")}</span>
+                    <span>${P||(g?"Quelle":"Source")}</span>
                   </button>
                 `:""}
 
                 <div class="media-status">
-                  <span class="dot" style="background: ${w.dotColor};"></span>
-                  <span>${this._stateLabel(b,m)}</span>
+                  <span class="dot" style="background: ${$.dotColor};"></span>
+                  <span>${this._stateLabel(m,g)}</span>
                 </div>
 
-                ${F?L`
+                ${H?F`
                   <button
                     type="button"
-                    class="icon-btn power-btn ${"off"===b?"is-off":""}"
-                    title="${"off"===b?m?"Einschalten":"Turn on":m?"Ausschalten":"Turn off"}"
-                    aria-label="${"off"===b?"Turn on":"Turn off"}"
-                    @click=${t=>g&&this._togglePower(g,t)}
+                    class="icon-btn power-btn ${"off"===m?"is-off":""}"
+                    title="${"off"===m?g?"Einschalten":"Turn on":g?"Ausschalten":"Turn off"}"
+                    aria-label="${"off"===m?"Turn on":"Turn off"}"
+                    @click=${t=>b&&this._togglePower(b,t)}
                   >
                     <ha-icon icon="mdi:power"></ha-icon>
                   </button>
@@ -99,10 +184,10 @@ const w=globalThis,x=t=>t,k=w.trustedTypes,A=k?k.createPolicy("lit-html",{create
             </div>
           `}
 
-          <!-- SOURCE PICKER OVERLAY (on tap of source pill) -->
-          ${this._sourceMenuOpen&&q?L`
+          <!-- SOURCE PICKER OVERLAY -->
+          ${this._sourceMenuOpen&&j?F`
             <div class="source-drawer" @click=${t=>t.stopPropagation()}>
-              ${M.map(t=>L`
+              ${M.map(t=>F`
                 <button
                   type="button"
                   class="source-chip ${t===P?"active":""}"
@@ -117,16 +202,16 @@ const w=globalThis,x=t=>t,k=w.trustedTypes,A=k?k.createPolicy("lit-html",{create
           <!-- HERO NOW-PLAYING ROW -->
           <div class="hero">
             <div
-              class="artwork ${$?"has-art":"no-art"} ${f?"playing":""}"
+              class="artwork ${w?"has-art":"no-art"}"
               role="button"
               tabindex="0"
               aria-label="${lt}"
               @click=${t=>this._openMoreInfo(u,t)}
               @keydown=${t=>this._handleKeyDown(t,()=>this._openMoreInfo(u))}
             >
-              ${$?L`
-                <img class="artwork-img" src="${$}" alt="" loading="lazy" />
-              `:L`
+              ${w?F`
+                <img class="artwork-img" src="${w}" alt="" loading="lazy" />
+              `:F`
                 <ha-icon icon="mdi:music-note" class="artwork-placeholder"></ha-icon>
               `}
             </div>
@@ -139,20 +224,20 @@ const w=globalThis,x=t=>t,k=w.trustedTypes,A=k?k.createPolicy("lit-html",{create
               @keydown=${t=>this._handleKeyDown(t,()=>this._openMoreInfo(u))}
             >
               <div class="track-title">${lt}</div>
-              ${ct?L`<div class="track-sub">${ct}</div>`:""}
+              ${ct?F`<div class="track-sub">${ct}</div>`:""}
             </div>
 
-            ${J&&g&&N?L`
+            ${Q&&b&&L?F`
               <div class="tiny-actions">
                 <button
                   type="button"
-                  class="play-btn tiny-play"
-                  aria-label="${f?"Pause":"Play"}"
-                  @click=${t=>this._togglePlayPause(g,t)}
+                  class="play-btn tiny-play ${_?"is-playing":""}"
+                  aria-label="${_?"Pause":"Play"}"
+                  @click=${t=>this._togglePlayPause(b,t)}
                 >
-                  <ha-icon icon="${f?"mdi:pause":"mdi:play"}"></ha-icon>
+                  <ha-icon icon="${_?"mdi:pause":"mdi:play"}"></ha-icon>
                 </button>
-                ${V?L`
+                ${z?F`
                   <button
                     type="button"
                     class="icon-btn"
@@ -166,52 +251,56 @@ const w=globalThis,x=t=>t,k=w.trustedTypes,A=k?k.createPolicy("lit-html",{create
             `:""}
           </div>
 
-          <!-- LIVE SEEKABLE PROGRESS BAR -->
-          ${tt?L`
+          <!-- LAZY-LOADED PLAYLISTS & LIBRARY DRAWER -->
+          ${this._browseOpen?this._renderLibraryDrawer(g):""}
+
+          <!-- LIVE SEEKABLE PROGRESS BAR (GPU transform: scaleX) -->
+          ${tt&&!this._browseOpen?F`
             <div class="progress-wrap">
               <div
-                class="progress-track ${z?"seekable":""}"
-                @pointerdown=${t=>this._onProgressDown(t,z)}
-                @pointermove=${t=>this._onProgressMove(t)}
-                @pointerup=${t=>this._onProgressUp(t,O)}
-                @pointercancel=${t=>this._onProgressUp(t,O)}
+                class="progress-track ${R?"seekable":""}"
+                @pointerdown=${t=>this._onProgressDown(t,R,T)}
+                @pointermove=${t=>this._onProgressMove(t,T)}
+                @pointerup=${t=>this._onProgressUp(t,T)}
+                @pointercancel=${t=>this._onProgressUp(t,T)}
               >
                 <div class="progress-rail">
-                  <div class="progress-fill" id="progress-fill" style="width: ${R.toFixed(2)}%;"></div>
+                  <div
+                    class="progress-fill"
+                    id="progress-fill"
+                    style="transform: scaleX(${O.toFixed(4)});"
+                  ></div>
                 </div>
-                ${z?L`
-                  <div class="progress-knob ${this._scrubbing?"active":""}" id="progress-knob" style="left: ${R.toFixed(2)}%;"></div>
-                `:""}
               </div>
               <div class="progress-times">
-                <span id="time-elapsed">${Rt(T)}</span>
-                <span id="time-remaining">-${Rt(Math.max(0,O-T))}</span>
+                <span id="time-elapsed">${Ut(C)}</span>
+                <span id="time-remaining">-${Ut(Math.max(0,T-C))}</span>
               </div>
             </div>
           `:""}
 
-          <!-- GLASS CONTROL DECK (Transport + Volume) -->
-          ${(et||it)&&g?L`
-            <div class="control-deck ${X?"compact":""}">
-              ${et?L`
+          <!-- GLASS CONTROL DECK (Transport + High-Visibility Touch Volume Bar) -->
+          ${(et||it)&&b?F`
+            <div class="control-deck ${J?"compact":""}">
+              ${et?F`
                 <div class="transport-row">
-                  ${I&&!X?L`
+                  ${V&&!J?F`
                     <button
                       type="button"
-                      class="icon-btn sub-btn ${Q?"is-active":""}"
+                      class="icon-btn sub-btn ${X?"is-active":""}"
                       title="Shuffle"
                       aria-label="Shuffle"
-                      @click=${t=>this._toggleShuffle(g,t)}
+                      @click=${t=>this._toggleShuffle(b,t)}
                     >
-                      <ha-icon icon="${Q?"mdi:shuffle-variant":"mdi:shuffle-disabled"}"></ha-icon>
+                      <ha-icon icon="${X?"mdi:shuffle-variant":"mdi:shuffle-disabled"}"></ha-icon>
                     </button>
                   `:""}
 
-                  ${U?L`
+                  ${I?F`
                     <button
                       type="button"
                       class="icon-btn"
-                      title="${m?"Zurück":"Previous"}"
+                      title="${g?"Zurück":"Previous"}"
                       aria-label="Previous"
                       @click=${t=>this._callMediaService("media_previous_track",{},t)}
                     >
@@ -219,23 +308,23 @@ const w=globalThis,x=t=>t,k=w.trustedTypes,A=k?k.createPolicy("lit-html",{create
                     </button>
                   `:""}
 
-                  ${N?L`
+                  ${L?F`
                     <button
                       type="button"
-                      class="play-btn ${f?"is-playing":""}"
-                      title="${f?"Pause":"Play"}"
-                      aria-label="${f?"Pause":"Play"}"
-                      @click=${t=>this._togglePlayPause(g,t)}
+                      class="play-btn ${_?"is-playing":""}"
+                      title="${_?"Pause":"Play"}"
+                      aria-label="${_?"Pause":"Play"}"
+                      @click=${t=>this._togglePlayPause(b,t)}
                     >
-                      <ha-icon icon="${f?"mdi:pause":"mdi:play"}"></ha-icon>
+                      <ha-icon icon="${_?"mdi:pause":"mdi:play"}"></ha-icon>
                     </button>
                   `:""}
 
-                  ${V?L`
+                  ${z?F`
                     <button
                       type="button"
                       class="icon-btn"
-                      title="${m?"Weiter":"Next"}"
+                      title="${g?"Weiter":"Next"}"
                       aria-label="Next"
                       @click=${t=>this._callMediaService("media_next_track",{},t)}
                     >
@@ -243,13 +332,13 @@ const w=globalThis,x=t=>t,k=w.trustedTypes,A=k?k.createPolicy("lit-html",{create
                     </button>
                   `:""}
 
-                  ${D&&!X?L`
+                  ${D&&!J?F`
                     <button
                       type="button"
                       class="icon-btn sub-btn ${"off"!==Y?"is-active":""}"
                       title="Repeat"
                       aria-label="Repeat"
-                      @click=${t=>this._cycleRepeat(g,t)}
+                      @click=${t=>this._cycleRepeat(b,t)}
                     >
                       <ha-icon icon="${"one"===Y?"mdi:repeat-once":"all"===Y?"mdi:repeat":"mdi:repeat-off"}"></ha-icon>
                     </button>
@@ -257,74 +346,86 @@ const w=globalThis,x=t=>t,k=w.trustedTypes,A=k?k.createPolicy("lit-html",{create
                 </div>
               `:""}
 
-              ${et&&it?L`<div class="deck-divider"></div>`:""}
+              ${et&&it?F`<div class="deck-divider"></div>`:""}
 
-              ${it?L`
+              ${it?F`
                 <div class="volume-row">
                   <button
                     type="button"
-                    class="icon-btn vol-btn ${K?"is-muted":""}"
-                    title="${K?m?"Ton an":"Unmute":m?"Stumm":"Mute"}"
+                    class="vol-step-btn ${K?"is-muted":""}"
+                    title="${K?g?"Ton an":"Unmute":g?"Stumm":"Mute"}"
                     aria-label="Mute"
-                    @click=${t=>j&&this._callMediaService("volume_mute",{is_volume_muted:!K},t)}
+                    @click=${t=>N&&this._callMediaService("volume_mute",{is_volume_muted:!K},t)}
                   >
-                    <ha-icon icon="${this._volumeIcon(W,K)}"></ha-icon>
+                    <ha-icon icon="${this._volumeIcon(G,K)}"></ha-icon>
                   </button>
 
-                  ${B?L`
+                  <button
+                    type="button"
+                    class="vol-step-btn"
+                    title="${g?"Leiser (-5 %)":"Volume down"}"
+                    aria-label="Volume down"
+                    @click=${t=>this._stepVolume(-.05,U,t)}
+                  >
+                    <ha-icon icon="mdi:minus"></ha-icon>
+                  </button>
+
+                  ${U?F`
                     <div
-                      class="vol-track"
+                      class="vol-bar ${K?"muted":""}"
                       role="slider"
                       aria-label="Volume"
                       aria-valuemin="0"
                       aria-valuemax="100"
-                      aria-valuenow="${Math.round(100*W)}"
+                      aria-valuenow="${Math.round(100*G)}"
                       @pointerdown=${t=>this._onVolumeDown(t)}
                       @pointermove=${t=>this._onVolumeMove(t)}
                       @pointerup=${t=>this._onVolumeUp(t)}
                       @pointercancel=${t=>this._onVolumeUp(t)}
                     >
-                      <div class="vol-rail">
-                        <div class="vol-fill ${K?"muted":""}" style="width: ${(100*W).toFixed(1)}%;"></div>
-                      </div>
-                      <div class="vol-knob ${this._draggingVolume?"active":""}" style="left: ${(100*W).toFixed(1)}%;"></div>
+                      <div
+                        class="vol-bar-fill"
+                        id="vol-fill"
+                        style="transform: scaleX(${G.toFixed(4)});"
+                      ></div>
+                      <span class="vol-bar-pct" id="vol-pct">${Math.round(100*G)}%</span>
                     </div>
-                    <span class="vol-pct">${Math.round(100*W)}%</span>
-                  `:L`
-                    <div class="vol-steps">
-                      <button type="button" class="icon-btn" aria-label="Volume down" @click=${t=>this._callMediaService("volume_down",{},t)}>
-                        <ha-icon icon="mdi:minus"></ha-icon>
-                      </button>
-                      <button type="button" class="icon-btn" aria-label="Volume up" @click=${t=>this._callMediaService("volume_up",{},t)}>
-                        <ha-icon icon="mdi:plus"></ha-icon>
-                      </button>
-                    </div>
-                  `}
+                  `:F`<div class="vol-spacer"></div>`}
+
+                  <button
+                    type="button"
+                    class="vol-step-btn"
+                    title="${g?"Lauter (+5 %)":"Volume up"}"
+                    aria-label="Volume up"
+                    @click=${t=>this._stepVolume(.05,U,t)}
+                  >
+                    <ha-icon icon="mdi:plus"></ha-icon>
+                  </button>
                 </div>
               `:""}
             </div>
           `:""}
 
           <!-- OPTIONAL FOOTER: SPEAKER GROUPS & QUICK PRESETS -->
-          ${at&&g?L`
+          ${at&&!this._browseOpen&&b?F`
             <div class="extras-row">
-              ${ot.map(t=>{var e;const i=this.hass.states[t],s=String((null===(e=null==i?void 0:i.attributes)||void 0===e?void 0:e.friendly_name)||t.replace(/^media_player\./,"")),o=rt.includes(t);return L`
+              ${ot.map(t=>{var e;const i=this.hass.states[t],s=String((null===(e=null==i?void 0:i.attributes)||void 0===e?void 0:e.friendly_name)||t.replace(/^media_player\./,"")),o=rt.includes(t);return F`
                   <button
                     type="button"
                     class="extra-chip ${o?"joined":""}"
-                    @click=${e=>this._toggleGroupMember(t,g,e)}
+                    @click=${e=>this._toggleGroupMember(t,b,e)}
                   >
                     <ha-icon icon="${o?"mdi:speaker-multiple":"mdi:speaker"}"></ha-icon>
                     <span>${s}</span>
                   </button>
                 `})}
-              ${nt.map(t=>L`
+              ${nt.map(t=>F`
                 <button
                   type="button"
                   class="extra-chip preset-chip"
                   @click=${e=>this._runPreset(t,e)}
                 >
-                  ${t.icon?L`<ha-icon icon="${t.icon}"></ha-icon>`:""}
+                  ${t.icon?F`<ha-icon icon="${t.icon}"></ha-icon>`:""}
                   <span>${t.name}</span>
                 </button>
               `)}
@@ -340,13 +441,14 @@ const w=globalThis,x=t=>t,k=w.trustedTypes,A=k?k.createPolicy("lit-html",{create
         isolation: isolate;
       }
 
+      /* Single-layer static gradient background (zero mask-image / GPU compositing overhead) */
       ha-card.media-card {
+        display: block;
         width: 100%;
         height: 100%;
         position: relative;
         overflow: hidden;
         box-sizing: border-box;
-        background: transparent;
         color: #ffffff;
         border-radius: var(--ha-card-border-radius, 12px);
         box-shadow: var(--ha-card-box-shadow, none);
@@ -354,36 +456,8 @@ const w=globalThis,x=t=>t,k=w.trustedTypes,A=k?k.createPolicy("lit-html",{create
         container-type: inline-size;
       }
 
-      /* Surface & layered radial glow masks (aligned with Slick suite) */
-      .bg-layer {
-        position: absolute;
-        inset: 0;
-        z-index: 0;
-        transition: background-color 0.65s ease;
-      }
-      .bg-layer::after {
-        content: '';
-        position: absolute;
-        inset: 0;
-        background: linear-gradient(180deg, rgba(0, 0, 0, 0.04), rgba(0, 0, 0, 0.24));
-      }
-      .glow {
-        position: absolute;
-        inset: 0;
-        transition: background-color 0.65s ease, opacity 0.65s ease;
-      }
-      .glow-primary {
-        -webkit-mask-image: radial-gradient(74% 66% at 14% 12%, #000 12%, transparent 100%);
-        mask-image: radial-gradient(74% 66% at 14% 12%, #000 12%, transparent 100%);
-      }
-      .glow-secondary {
-        -webkit-mask-image: radial-gradient(70% 60% at 90% 92%, #000 10%, transparent 100%);
-        mask-image: radial-gradient(70% 60% at 90% 92%, #000 10%, transparent 100%);
-      }
-
       .container {
         position: relative;
-        z-index: 1;
         height: 100%;
         padding: clamp(10px, 3.4cqi, 16px);
         box-sizing: border-box;
@@ -395,7 +469,6 @@ const w=globalThis,x=t=>t,k=w.trustedTypes,A=k?k.createPolicy("lit-html",{create
         overflow: hidden;
       }
 
-      /* Dead-center <ha-icon> everywhere */
       ha-icon {
         display: flex;
         align-items: center;
@@ -418,10 +491,9 @@ const w=globalThis,x=t=>t,k=w.trustedTypes,A=k?k.createPolicy("lit-html",{create
         flex: 1 1 auto;
       }
       .title {
-        font-size: clamp(0.78rem, 3.2cqi, 1.02rem);
+        font-size: clamp(0.78rem, 3.2cqi, 1rem);
         font-weight: 500;
         opacity: 0.92;
-        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -451,7 +523,6 @@ const w=globalThis,x=t=>t,k=w.trustedTypes,A=k?k.createPolicy("lit-html",{create
         font-weight: 500;
         white-space: nowrap;
         cursor: pointer;
-        transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
       }
       .player-pill.selected {
         background: rgba(255, 255, 255, 0.16);
@@ -468,39 +539,41 @@ const w=globalThis,x=t=>t,k=w.trustedTypes,A=k?k.createPolicy("lit-html",{create
       .header-right {
         display: flex;
         align-items: center;
-        gap: 7px;
+        gap: 6px;
         flex: 0 0 auto;
       }
       .metric-pill {
         display: inline-flex;
         align-items: center;
         gap: 4px;
-        padding: 3px 8px;
+        padding: 4px 9px;
         border-radius: 999px;
-        border: none;
-        background: rgba(0, 0, 0, 0.24);
-        color: rgba(255, 255, 255, 0.88);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        background: rgba(0, 0, 0, 0.26);
+        color: rgba(255, 255, 255, 0.9);
         font-family: inherit;
-        font-size: clamp(0.58rem, 2cqi, 0.72rem);
-        font-weight: 400;
+        font-size: clamp(0.6rem, 2.1cqi, 0.74rem);
+        font-weight: 500;
         white-space: nowrap;
-        max-width: 110px;
+        max-width: 118px;
       }
       .metric-pill span {
         overflow: hidden;
         text-overflow: ellipsis;
       }
-      .metric-pill.clickable {
+      .metric-pill.clickable,
+      .metric-pill.browse-pill {
         cursor: pointer;
       }
-      .metric-pill.clickable:hover {
-        background: rgba(255, 255, 255, 0.16);
+      .metric-pill.browse-pill.active {
+        background: var(--media-accent, #8fe3b0);
+        color: #101820;
+        border-color: transparent;
       }
       .metric-pill ha-icon {
-        --mdc-icon-size: 13px;
-        width: 13px;
-        height: 13px;
-        opacity: 0.8;
+        --mdc-icon-size: 14px;
+        width: 14px;
+        height: 14px;
       }
       .media-status {
         display: inline-flex;
@@ -509,7 +582,6 @@ const w=globalThis,x=t=>t,k=w.trustedTypes,A=k?k.createPolicy("lit-html",{create
         font-size: clamp(0.64rem, 2.2cqi, 0.8rem);
         font-weight: 500;
         white-space: nowrap;
-        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
       }
       .dot {
         width: 8px;
@@ -526,7 +598,7 @@ const w=globalThis,x=t=>t,k=w.trustedTypes,A=k?k.createPolicy("lit-html",{create
         gap: 6px;
         padding: 8px;
         border-radius: 12px;
-        background: rgba(0, 0, 0, 0.36);
+        background: rgba(0, 0, 0, 0.34);
         border: 1px solid rgba(255, 255, 255, 0.14);
         max-height: 88px;
         overflow-y: auto;
@@ -536,7 +608,7 @@ const w=globalThis,x=t=>t,k=w.trustedTypes,A=k?k.createPolicy("lit-html",{create
         border-radius: 999px;
         border: 1px solid rgba(255, 255, 255, 0.14);
         background: rgba(255, 255, 255, 0.08);
-        color: rgba(255, 255, 255, 0.86);
+        color: rgba(255, 255, 255, 0.88);
         font-family: inherit;
         font-size: 0.72rem;
         cursor: pointer;
@@ -554,30 +626,26 @@ const w=globalThis,x=t=>t,k=w.trustedTypes,A=k?k.createPolicy("lit-html",{create
         align-items: center;
         gap: clamp(10px, 3cqi, 14px);
         flex: 1 1 auto;
-        min-height: 0;
+        min-height: 46px;
         min-width: 0;
         overflow: hidden;
       }
       .artwork {
         position: relative;
         height: 100%;
-        max-height: clamp(48px, 16cqi, 70px);
+        max-height: clamp(46px, 15cqi, 68px);
         width: auto;
         aspect-ratio: 1 / 1;
-        border-radius: 13px;
+        border-radius: 12px;
         flex: 0 0 auto;
         overflow: hidden;
         cursor: pointer;
         background: rgba(0, 0, 0, 0.28);
         border: 1px solid rgba(255, 255, 255, 0.16);
-        box-shadow: 0 5px 14px rgba(0, 0, 0, 0.34);
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.32);
         display: flex;
         align-items: center;
         justify-content: center;
-        transition: transform 0.25s ease, box-shadow 0.3s ease;
-      }
-      .artwork.playing {
-        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42);
       }
       .artwork-img {
         width: 100%;
@@ -586,9 +654,9 @@ const w=globalThis,x=t=>t,k=w.trustedTypes,A=k?k.createPolicy("lit-html",{create
         display: block;
       }
       .artwork-placeholder {
-        --mdc-icon-size: clamp(22px, 7cqi, 32px);
-        width: clamp(22px, 7cqi, 32px);
-        height: clamp(22px, 7cqi, 32px);
+        --mdc-icon-size: 26px;
+        width: 26px;
+        height: 26px;
         opacity: 0.55;
       }
 
@@ -600,10 +668,9 @@ const w=globalThis,x=t=>t,k=w.trustedTypes,A=k?k.createPolicy("lit-html",{create
         justify-content: center;
         gap: 3px;
         cursor: pointer;
-        text-shadow: 0 1px 3px rgba(0, 0, 0, 0.32);
       }
       .track-title {
-        font-size: clamp(0.95rem, 4.2cqi, 1.34rem);
+        font-size: clamp(0.95rem, 4.1cqi, 1.32rem);
         font-weight: 400;
         line-height: 1.2;
         letter-spacing: -0.015em;
@@ -613,7 +680,7 @@ const w=globalThis,x=t=>t,k=w.trustedTypes,A=k?k.createPolicy("lit-html",{create
         text-overflow: ellipsis;
       }
       .track-sub {
-        font-size: clamp(0.7rem, 2.6cqi, 0.88rem);
+        font-size: clamp(0.7rem, 2.5cqi, 0.86rem);
         font-weight: 300;
         color: rgba(255, 255, 255, 0.78);
         white-space: nowrap;
@@ -621,16 +688,205 @@ const w=globalThis,x=t=>t,k=w.trustedTypes,A=k?k.createPolicy("lit-html",{create
         text-overflow: ellipsis;
       }
 
-      /* Live Seekable Progress Bar */
+      /* Built-in Playlists / Library Drawer */
+      .library-drawer {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        background: rgba(0, 0, 0, 0.28);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 14px;
+        padding: 8px;
+        flex: 1 1 auto;
+        min-height: 140px;
+        max-height: 260px;
+        overflow: hidden;
+      }
+      .lib-tabs {
+        display: flex;
+        gap: 5px;
+        overflow-x: auto;
+        scrollbar-width: none;
+        flex: 0 0 auto;
+      }
+      .lib-tabs::-webkit-scrollbar { display: none; }
+      .lib-tab {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 5px 10px;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        background: rgba(255, 255, 255, 0.06);
+        color: rgba(255, 255, 255, 0.78);
+        font-family: inherit;
+        font-size: 0.72rem;
+        font-weight: 500;
+        white-space: nowrap;
+        cursor: pointer;
+        flex: 0 0 auto;
+      }
+      .lib-tab.active {
+        background: var(--media-accent, #8fe3b0);
+        color: #101820;
+        border-color: transparent;
+      }
+      .lib-tab ha-icon {
+        --mdc-icon-size: 14px;
+        width: 14px;
+        height: 14px;
+      }
+      .lib-bar {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex: 0 0 auto;
+      }
+      .lib-back {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        padding: 4px 8px 4px 4px;
+        border-radius: 8px;
+        border: none;
+        background: rgba(255, 255, 255, 0.1);
+        color: #ffffff;
+        font-family: inherit;
+        font-size: 0.72rem;
+        font-weight: 500;
+        cursor: pointer;
+        max-width: 55%;
+      }
+      .lib-back span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .lib-back ha-icon {
+        --mdc-icon-size: 16px;
+        width: 16px;
+        height: 16px;
+      }
+      .lib-search {
+        flex: 1 1 auto;
+        min-width: 0;
+        padding: 5px 9px;
+        border-radius: 8px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        background: rgba(0, 0, 0, 0.28);
+        color: #ffffff;
+        font-family: inherit;
+        font-size: 0.76rem;
+        outline: none;
+      }
+      .lib-search::placeholder {
+        color: rgba(255, 255, 255, 0.48);
+      }
+      .lib-list {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        overflow-y: auto;
+        flex: 1 1 auto;
+        min-height: 0;
+        scrollbar-width: thin;
+        scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+      }
+      .lib-list::-webkit-scrollbar {
+        width: 4px;
+      }
+      .lib-list::-webkit-scrollbar-track {
+        background: transparent;
+      }
+      .lib-list::-webkit-scrollbar-thumb {
+        background: rgba(255, 255, 255, 0.22);
+        border-radius: 2px;
+      }
+      .lib-item {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        padding: 5px 6px;
+        border-radius: 10px;
+        cursor: pointer;
+        background: rgba(255, 255, 255, 0.04);
+      }
+      .lib-item:active {
+        background: rgba(255, 255, 255, 0.14);
+      }
+      .lib-thumb {
+        width: 34px;
+        height: 34px;
+        border-radius: 7px;
+        overflow: hidden;
+        flex: 0 0 auto;
+        background: rgba(255, 255, 255, 0.08);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: rgba(255, 255, 255, 0.65);
+      }
+      .lib-thumb img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+      .lib-thumb ha-icon {
+        --mdc-icon-size: 18px;
+        width: 18px;
+        height: 18px;
+      }
+      .lib-item-title {
+        flex: 1 1 auto;
+        min-width: 0;
+        font-size: 0.8rem;
+        font-weight: 400;
+        color: rgba(255, 255, 255, 0.94);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .lib-action-btn {
+        width: 30px;
+        height: 30px;
+        border-radius: 50%;
+        border: none;
+        background: rgba(255, 255, 255, 0.08);
+        color: rgba(255, 255, 255, 0.9);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        flex: 0 0 auto;
+        padding: 0;
+      }
+      .lib-action-btn.play-mini {
+        background: var(--media-accent, #8fe3b0);
+        color: #101820;
+      }
+      .lib-action-btn ha-icon {
+        --mdc-icon-size: 17px;
+        width: 17px;
+        height: 17px;
+      }
+      .lib-empty {
+        text-align: center;
+        font-size: 0.78rem;
+        opacity: 0.68;
+        padding: 18px 8px;
+      }
+
+      /* Live Seekable Progress Bar (GPU scaleX, zero reflow) */
       .progress-wrap {
         display: flex;
         flex-direction: column;
-        gap: 2px;
+        gap: 3px;
         flex: 0 0 auto;
       }
       .progress-track {
         position: relative;
-        height: 12px;
+        height: 14px;
         display: flex;
         align-items: center;
         touch-action: none;
@@ -640,32 +896,16 @@ const w=globalThis,x=t=>t,k=w.trustedTypes,A=k?k.createPolicy("lit-html",{create
       }
       .progress-rail {
         width: 100%;
-        height: 4px;
-        border-radius: 2px;
-        background: rgba(255, 255, 255, 0.18);
+        height: 5px;
+        border-radius: 3px;
+        background: rgba(255, 255, 255, 0.16);
         overflow: hidden;
       }
       .progress-fill {
+        width: 100%;
         height: 100%;
         background: var(--media-accent, #8fe3b0);
-        border-radius: 2px;
-        will-change: width;
-      }
-      .progress-knob {
-        position: absolute;
-        top: 50%;
-        width: 10px;
-        height: 10px;
-        border-radius: 50%;
-        background: #ffffff;
-        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
-        transform: translate(-50%, -50%) scale(0.85);
-        transition: transform 0.15s ease;
-        pointer-events: none;
-      }
-      .progress-track:hover .progress-knob,
-      .progress-knob.active {
-        transform: translate(-50%, -50%) scale(1.15);
+        transform-origin: left center;
       }
       .progress-times {
         display: flex;
@@ -677,20 +917,20 @@ const w=globalThis,x=t=>t,k=w.trustedTypes,A=k?k.createPolicy("lit-html",{create
         line-height: 1;
       }
 
-      /* Translucent Glass Control Deck (matches SimpleClimate / EnergyFlow tiles) */
+      /* Glass Control Deck */
       .control-deck {
         display: flex;
         flex-direction: column;
-        gap: 6px;
+        gap: 7px;
         background: rgba(0, 0, 0, 0.24);
         border-radius: 15px;
-        padding: 7px clamp(10px, 3cqi, 14px);
+        padding: 8px clamp(10px, 3cqi, 14px);
         flex: 0 0 auto;
       }
       .control-deck.compact {
         flex-direction: row;
         align-items: center;
-        gap: 10px;
+        gap: 8px;
         padding: 6px 10px;
         border-radius: 14px;
       }
@@ -703,7 +943,7 @@ const w=globalThis,x=t=>t,k=w.trustedTypes,A=k?k.createPolicy("lit-html",{create
       }
       .control-deck.compact .transport-row {
         flex: 0 0 auto;
-        gap: 4px;
+        gap: 3px;
       }
 
       .deck-divider {
@@ -712,48 +952,43 @@ const w=globalThis,x=t=>t,k=w.trustedTypes,A=k?k.createPolicy("lit-html",{create
         background: linear-gradient(
           to right,
           rgba(255, 255, 255, 0.03),
-          rgba(255, 255, 255, 0.22) 25%,
-          rgba(255, 255, 255, 0.22) 75%,
+          rgba(255, 255, 255, 0.2) 25%,
+          rgba(255, 255, 255, 0.2) 75%,
           rgba(255, 255, 255, 0.03)
         );
       }
       .control-deck.compact .deck-divider {
         width: 1px;
-        height: 26px;
+        height: 28px;
         background: linear-gradient(
           to bottom,
           rgba(255, 255, 255, 0.03),
-          rgba(255, 255, 255, 0.24) 25%,
-          rgba(255, 255, 255, 0.24) 75%,
+          rgba(255, 255, 255, 0.22) 25%,
+          rgba(255, 255, 255, 0.22) 75%,
           rgba(255, 255, 255, 0.03)
         );
       }
 
       .icon-btn {
-        width: 32px;
-        height: 32px;
+        width: 34px;
+        height: 34px;
         border-radius: 50%;
         border: none;
         background: transparent;
-        color: rgba(255, 255, 255, 0.88);
+        color: rgba(255, 255, 255, 0.9);
         display: inline-flex;
         align-items: center;
         justify-content: center;
         cursor: pointer;
         padding: 0;
-        transition: background-color 0.16s ease, color 0.16s ease, transform 0.14s ease;
-      }
-      .icon-btn:hover {
-        background: rgba(255, 255, 255, 0.12);
-        color: #ffffff;
       }
       .icon-btn:active {
-        transform: scale(0.92);
+        background: rgba(255, 255, 255, 0.16);
       }
       .icon-btn ha-icon {
-        --mdc-icon-size: 21px;
-        width: 21px;
-        height: 21px;
+        --mdc-icon-size: 22px;
+        width: 22px;
+        height: 22px;
       }
       .icon-btn.sub-btn {
         color: rgba(255, 255, 255, 0.56);
@@ -781,8 +1016,8 @@ const w=globalThis,x=t=>t,k=w.trustedTypes,A=k?k.createPolicy("lit-html",{create
       }
 
       .play-btn {
-        width: 38px;
-        height: 38px;
+        width: 40px;
+        height: 40px;
         border-radius: 50%;
         border: 1px solid rgba(255, 255, 255, 0.22);
         background: rgba(255, 255, 255, 0.16);
@@ -792,109 +1027,102 @@ const w=globalThis,x=t=>t,k=w.trustedTypes,A=k?k.createPolicy("lit-html",{create
         justify-content: center;
         cursor: pointer;
         padding: 0;
-        box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28);
-        transition: transform 0.15s ease, background-color 0.35s ease, filter 0.16s ease;
+        box-shadow: 0 3px 8px rgba(0, 0, 0, 0.26);
       }
       .play-btn.is-playing {
         background: var(--media-accent, #8fe3b0);
         color: #101820;
         border-color: transparent;
       }
-      .play-btn:hover {
-        filter: brightness(1.08);
-      }
-      .play-btn:active {
-        transform: scale(0.92);
-      }
       .play-btn ha-icon {
-        --mdc-icon-size: 22px;
-        width: 22px;
-        height: 22px;
+        --mdc-icon-size: 23px;
+        width: 23px;
+        height: 23px;
       }
       .control-deck.compact .play-btn {
         width: 36px;
         height: 36px;
       }
-      .control-deck.compact .play-btn ha-icon {
-        --mdc-icon-size: 21px;
-        width: 21px;
-        height: 21px;
-      }
 
-      /* Volume Row */
+      /* Wall-Tablet High-Visibility Touch Volume Bar (iOS Control Center style) */
       .volume-row {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: 6px;
         flex: 1 1 auto;
         min-width: 0;
       }
-      .vol-btn {
-        width: 28px;
-        height: 28px;
+      .vol-step-btn {
+        width: 32px;
+        height: 32px;
+        border-radius: 10px;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        background: rgba(255, 255, 255, 0.08);
+        color: rgba(255, 255, 255, 0.9);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
         flex: 0 0 auto;
+        padding: 0;
       }
-      .vol-btn ha-icon {
+      .vol-step-btn:active {
+        background: rgba(255, 255, 255, 0.2);
+      }
+      .vol-step-btn.is-muted {
+        color: #ff8a7a;
+        border-color: rgba(255, 138, 122, 0.4);
+      }
+      .vol-step-btn ha-icon {
         --mdc-icon-size: 18px;
         width: 18px;
         height: 18px;
       }
-      .vol-btn.is-muted {
-        color: #ff8a7a;
-      }
-      .vol-track {
+
+      .vol-bar {
         position: relative;
         flex: 1 1 auto;
-        height: 20px;
-        display: flex;
-        align-items: center;
+        min-width: 64px;
+        height: 32px;
+        border-radius: 10px;
+        background: rgba(255, 255, 255, 0.12);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        overflow: hidden;
         cursor: pointer;
         touch-action: none;
-        min-width: 48px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        user-select: none;
       }
-      .vol-rail {
-        width: 100%;
-        height: 5px;
-        border-radius: 3px;
-        background: rgba(255, 255, 255, 0.16);
-        overflow: hidden;
-      }
-      .vol-fill {
-        height: 100%;
-        border-radius: 3px;
-        background: var(--media-accent, #8fe3b0);
-      }
-      .vol-fill.muted {
-        background: rgba(255, 255, 255, 0.32);
-      }
-      .vol-knob {
+      .vol-bar-fill {
         position: absolute;
-        top: 50%;
-        width: 12px;
-        height: 12px;
-        border-radius: 50%;
-        background: #ffffff;
-        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
-        transform: translate(-50%, -50%);
-        transition: transform 0.14s ease;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        background: var(--media-accent, #8fe3b0);
+        opacity: 0.78;
+        transform-origin: left center;
         pointer-events: none;
       }
-      .vol-knob.active {
-        transform: translate(-50%, -50%) scale(1.22);
+      .vol-bar.muted .vol-bar-fill {
+        background: rgba(255, 255, 255, 0.3);
+        opacity: 0.45;
       }
-      .vol-pct {
-        flex: 0 0 auto;
-        min-width: 2.6em;
-        text-align: right;
-        font-size: clamp(0.64rem, 2.2cqi, 0.76rem);
-        font-weight: 500;
-        opacity: 0.8;
+      .vol-bar-pct {
+        position: relative;
+        z-index: 1;
+        padding: 1px 8px;
+        border-radius: 999px;
+        background: rgba(0, 0, 0, 0.3);
+        font-size: 0.78rem;
+        font-weight: 600;
+        color: #ffffff;
         font-variant-numeric: tabular-nums;
+        pointer-events: none;
       }
-      .vol-steps {
-        display: inline-flex;
-        gap: 4px;
-        margin-left: auto;
+      .vol-spacer {
+        flex: 1 1 auto;
       }
 
       /* Extras Footer (Speaker Groups & Presets) */
@@ -915,17 +1143,13 @@ const w=globalThis,x=t=>t,k=w.trustedTypes,A=k?k.createPolicy("lit-html",{create
         border-radius: 999px;
         border: 1px solid rgba(255, 255, 255, 0.14);
         background: rgba(0, 0, 0, 0.24);
-        color: rgba(255, 255, 255, 0.82);
+        color: rgba(255, 255, 255, 0.84);
         font-family: inherit;
         font-size: clamp(0.6rem, 2cqi, 0.72rem);
         font-weight: 500;
         white-space: nowrap;
         cursor: pointer;
         flex: 0 0 auto;
-        transition: background-color 0.2s ease, border-color 0.2s ease;
-      }
-      .extra-chip:hover {
-        background: rgba(255, 255, 255, 0.14);
       }
       .extra-chip.joined {
         background: rgba(255, 255, 255, 0.18);
@@ -944,12 +1168,11 @@ const w=globalThis,x=t=>t,k=w.trustedTypes,A=k?k.createPolicy("lit-html",{create
         gap: 6px;
       }
       ha-card.small .artwork {
-        max-height: 48px;
-        border-radius: 11px;
+        max-height: 46px;
+        border-radius: 10px;
       }
       ha-card.small .track-title {
-        font-size: clamp(0.9rem, 4cqi, 1.15rem);
-        -webkit-line-clamp: 1;
+        font-size: clamp(0.9rem, 4cqi, 1.12rem);
       }
 
       ha-card.tiny .container {
@@ -962,7 +1185,6 @@ const w=globalThis,x=t=>t,k=w.trustedTypes,A=k?k.createPolicy("lit-html",{create
       }
       ha-card.tiny .track-title {
         font-size: 0.92rem;
-        -webkit-line-clamp: 1;
       }
       ha-card.tiny .track-sub {
         font-size: 0.72rem;
@@ -982,7 +1204,7 @@ const w=globalThis,x=t=>t,k=w.trustedTypes,A=k?k.createPolicy("lit-html",{create
         width: 19px;
         height: 19px;
       }
-    `}}customElements.get("slick-media-player-card")||customElements.define("slick-media-player-card",Ut);class Vt extends nt{static get properties(){return{hass:{attribute:!1},_config:{state:!0}}}setConfig(t){this._config=t}_valueChanged(t){if(!this._config||!this.hass)return;const e={...this._config,...t.detail.value};this.dispatchEvent(new CustomEvent("config-changed",{detail:{config:e},bubbles:!0,composed:!0}))}render(){if(!this.hass||!this._config)return L``;return L`
+    `}}customElements.get("slick-media-player-card")||customElements.define("slick-media-player-card",Nt);class Ft extends nt{static get properties(){return{hass:{attribute:!1},_config:{state:!0}}}setConfig(t){this._config=t}_valueChanged(t){if(!this._config||!this.hass)return;const e={...this._config,...t.detail.value};this.dispatchEvent(new CustomEvent("config-changed",{detail:{config:e},bubbles:!0,composed:!0}))}render(){if(!this.hass||!this._config)return F``;return F`
       <ha-form
         .hass=${this.hass}
         .data=${this._config}
@@ -990,5 +1212,5 @@ const w=globalThis,x=t=>t,k=w.trustedTypes,A=k?k.createPolicy("lit-html",{create
         .computeLabel=${t=>t.label||t.name}
         @value-changed=${this._valueChanged}
       ></ha-form>
-    `}}customElements.get("slick-media-player-card-editor")||customElements.define("slick-media-player-card-editor",Vt),window.customCards=window.customCards||[],window.customCards.push({type:"slick-media-player-card",name:"Slick Media Player",preview:!0,description:"Slick media player card with album-art ambient colors, live seek bar, volume slider, and speaker grouping."});export{Ut as MediaPlayerCard};
+    `}}customElements.get("slick-media-player-card-editor")||customElements.define("slick-media-player-card-editor",Ft),window.customCards=window.customCards||[],window.customCards.push({type:"slick-media-player-card",name:"Slick Media Player",preview:!0,description:"Lightweight Slick media player card with album-art colors, playlists browser, and fast touch volume bar."});export{Nt as MediaPlayerCard};
 //# sourceMappingURL=media-player-card.js.map

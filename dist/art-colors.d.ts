@@ -1,14 +1,16 @@
 /**
  * Shared album-art dominant color extraction for Slick Screen Cards.
- * Samples artwork once on a 24x24 offscreen canvas and caches the derived
- * palette across card instances (Media Player Card & Notification Badge Card).
+ *
+ * Uses perceptual 24-bin Hue histogram + HSV Chroma weighting (never fooled by
+ * dark corner pixels whose HSL saturation blows up) on a tiny 24x24 offscreen
+ * canvas. Results are LRU-cached across card instances.
  */
 export interface ArtPalette {
     /** Deep card surface background (>= 4.5:1 contrast with white text) */
     surface: string;
-    /** Primary vibrant radial glow behind artwork */
+    /** Primary vibrant ambient glow color */
     primaryGlow: string;
-    /** Secondary subtly shifted ambient glow */
+    /** Secondary ambient glow color (complementary cover accent when present) */
     secondaryGlow: string;
     /** Luminous accent for progress bars, active icons, and status dots */
     accent: string;

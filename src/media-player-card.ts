@@ -1,6 +1,6 @@
 /**
  * Media Player Card
- * @version 0.3.0
+ * @version 0.4.0
  */
 
 import { LitElement, html, css, type PropertyValues } from 'lit';
@@ -13,7 +13,7 @@ import type {
 import { collectConfigEntityIds, hasRelevantChange } from './hass-utils';
 import { getOrExtractArtPalette, type ArtPalette } from './art-colors';
 
-const CARD_VERSION = "0.3.0";
+const CARD_VERSION = "0.4.0";
 
 console.info(
   `%c MEDIA-PLAYER-CARD %c ${CARD_VERSION} `,
@@ -44,53 +44,84 @@ const FEATURE = {
 
 interface CardSurface {
   base: string;
-  primaryGlow: string;
-  primaryOpacity: number;
-  secondaryGlow: string;
-  secondaryOpacity: number;
+  bgImage: string;
   accent: string;
   dotColor: string;
 }
 
+interface BrowseMediaItem {
+  title: string;
+  media_content_id: string;
+  media_content_type: string;
+  media_class?: string;
+  can_play?: boolean;
+  can_expand?: boolean;
+  thumbnail?: string | null;
+  children?: BrowseMediaItem[];
+}
+
+const NON_AUDIO_SOURCE_IDS = new Set([
+  'media-source://ai_task',
+  'media-source://camera',
+  'media-source://image',
+  'media-source://image_upload',
+  'media-source://tts',
+  'media-source://unifiprotect',
+]);
+
+const CATEGORY_LABELS_DE: Record<string, string> = {
+  playlists: 'Playlists',
+  radio: 'Radio',
+  albums: 'Alben',
+  artists: 'Künstler',
+  tracks: 'Titel',
+  podcasts: 'Podcasts',
+  audiobooks: 'Hörbücher',
+};
+
+const CATEGORY_ICONS: Record<string, string> = {
+  playlists: 'mdi:playlist-music',
+  radio: 'mdi:radio',
+  albums: 'mdi:album',
+  artists: 'mdi:account-music',
+  tracks: 'mdi:music-note',
+  podcasts: 'mdi:podcast',
+  audiobooks: 'mdi:book-music',
+};
+
+function makeGradientImage(glow1: string, glow2: string): string {
+  return `radial-gradient(78% 68% at 12% 10%, ${glow1} 0%, transparent 72%), radial-gradient(66% 58% at 92% 92%, ${glow2} 0%, transparent 70%), linear-gradient(180deg, rgba(0,0,0,0.04), rgba(0,0,0,0.24))`;
+}
+
 const DEFAULT_PLAYING_SURFACE: CardSurface = {
   base: '#19332b',
-  primaryGlow: '#247a5b',
-  primaryOpacity: 0.78,
-  secondaryGlow: '#205963',
-  secondaryOpacity: 0.55,
+  bgImage: makeGradientImage('rgba(36, 122, 91, 0.55)', 'rgba(32, 89, 99, 0.36)'),
   accent: '#6be3a8',
   dotColor: '#8fe3b0',
 };
 
-const PENDING_ART_SURFACE: CardSurface = {
-  base: '#1f2630',
-  primaryGlow: '#324052',
-  primaryOpacity: 0.65,
-  secondaryGlow: '#273342',
-  secondaryOpacity: 0.45,
-  accent: '#cfd8e3',
-  dotColor: '#cfd8e3',
-};
-
 const PAUSED_SURFACE: CardSurface = {
-  base: '#333a43',
-  primaryGlow: '#596575',
-  primaryOpacity: 0.64,
-  secondaryGlow: '#434d5b',
-  secondaryOpacity: 0.45,
+  base: '#363e48',
+  bgImage: makeGradientImage('rgba(110, 124, 140, 0.38)', 'rgba(72, 82, 94, 0.28)'),
   accent: '#cfd8e3',
   dotColor: '#cfd8e3',
 };
 
 const INACTIVE_SURFACE: CardSurface = {
   base: '#1b2128',
-  primaryGlow: '#2d3744',
-  primaryOpacity: 0.52,
-  secondaryGlow: '#222b36',
-  secondaryOpacity: 0.36,
+  bgImage: makeGradientImage('rgba(54, 66, 80, 0.30)', 'rgba(34, 43, 54, 0.22)'),
   accent: '#7c8b9c',
   dotColor: 'rgba(255, 255, 255, 0.42)',
 };
+
+function surfaceFromArtPalette(palette: ArtPalette): CardSurface {
+  return {
+    base: palette.surface,
+    bgImage: makeGradientImage(palette.primaryGlow, palette.secondaryGlow),
+    accent: palette.accent,
+    dotColor: palette.dotColor,
+  };
+}
 
 function formatTime(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
@@ -115,25 +146,39 @@ export class MediaPlayerCard extends LitElement {
   private _selectedEntity = '';
   private _entityIds = new Set<string>();
   private _artTick = 0;
+  private _lastArtPalette: ArtPalette | null = null;
   private _sourceMenuOpen = false;
 
-  // Responsive layout state
+  // Lazy-loaded media library browser (zero work when closed)
+  private _browseOpen = false;
+  private _browseLoading = false;
+  private _browseError = '';
+  private _browseCategories: BrowseMediaItem[] = [];
+  private _browseStack: BrowseMediaItem[] = [];
+  private _browseActiveTabId = '';
+  private _browseFilter = '';
+  private _browseRequestToken = 0;
+
+  // Responsive & visibility state (stops all timers when hidden inside a closed popup)
   private _resizeObserver?: ResizeObserver;
+  private _intersectionObserver?: IntersectionObserver;
+  private _isVisible = true;
   private _width = 0;
   private _height = 0;
 
-  // Zero-waste 1 Hz progress timer (mutates cached DOM refs directly without Lit re-renders)
+  // Zero-waste direct DOM refs (O(1) updates with ZERO Lit re-renders during drag/tick)
   private _progressTimer?: number;
   private _progressFillEl: HTMLElement | null = null;
-  private _progressKnobEl: HTMLElement | null = null;
   private _elapsedEl: HTMLElement | null = null;
   private _remainingEl: HTMLElement | null = null;
+  private _volFillEl: HTMLElement | null = null;
+  private _volPctEl: HTMLElement | null = null;
 
-  // Interactive drag states
+  // Interactive drag state (non-reactive so pointermove causes 0 Lit re-renders!)
   private _scrubbing = false;
-  private _scrubPct = 0;
   private _draggingVolume = false;
-  private _dragVolumeVal = 0;
+  private _localVolume = 0;
+  private _volumeLockUntil = 0;
   private _lastVolumeSentAt = 0;
 
   static get properties() {
@@ -143,12 +188,15 @@ export class MediaPlayerCard extends LitElement {
       _selectedEntity: { state: true },
       _artTick: { state: true },
       _sourceMenuOpen: { state: true },
+      _browseOpen: { state: true },
+      _browseLoading: { state: true },
+      _browseError: { state: true },
+      _browseCategories: { state: true },
+      _browseStack: { state: true },
+      _browseActiveTabId: { state: true },
+      _browseFilter: { state: true },
       _width: { state: true },
       _height: { state: true },
-      _scrubbing: { state: true },
-      _scrubPct: { state: true },
-      _draggingVolume: { state: true },
-      _dragVolumeVal: { state: true },
     };
   }
 
@@ -239,7 +287,7 @@ export class MediaPlayerCard extends LitElement {
   }
 
   private _onVisibilityChange = () => {
-    if (document.hidden) {
+    if (document.hidden || !this._isVisible) {
       this._stopProgressTimer();
     } else if (this.isConnected) {
       this._syncProgressDom();
@@ -251,6 +299,25 @@ export class MediaPlayerCard extends LitElement {
     super.connectedCallback();
     document.addEventListener('visibilitychange', this._onVisibilityChange);
 
+    if (typeof IntersectionObserver !== 'undefined') {
+      this._intersectionObserver = new IntersectionObserver(
+        (entries) => {
+          const visible = entries.some((e) => e.isIntersecting && e.intersectionRatio > 0);
+          if (visible !== this._isVisible) {
+            this._isVisible = visible;
+            if (!visible) {
+              this._stopProgressTimer();
+            } else {
+              this._syncProgressDom();
+              this._scheduleProgressTick();
+            }
+          }
+        },
+        { threshold: 0.01 }
+      );
+      this._intersectionObserver.observe(this);
+    }
+
     this._resizeObserver = new ResizeObserver((entries) => {
       for (const entry of entries) {
         const nextW = Math.round(entry.contentRect.width);
@@ -259,7 +326,7 @@ export class MediaPlayerCard extends LitElement {
 
         const prevMode = this._layoutMode(this._width, this._height);
         const nextMode = this._layoutMode(nextW, nextH);
-        if (this._width === 0 || prevMode !== nextMode || Math.abs(nextW - this._width) >= 24) {
+        if (this._width === 0 || prevMode !== nextMode || Math.abs(nextW - this._width) >= 28) {
           this._width = nextW;
           this._height = nextH;
         }
@@ -271,6 +338,8 @@ export class MediaPlayerCard extends LitElement {
   disconnectedCallback() {
     document.removeEventListener('visibilitychange', this._onVisibilityChange);
     this._stopProgressTimer();
+    this._intersectionObserver?.disconnect();
+    this._intersectionObserver = undefined;
     this._resizeObserver?.disconnect();
     this._resizeObserver = undefined;
     super.disconnectedCallback();
@@ -282,21 +351,23 @@ export class MediaPlayerCard extends LitElement {
 
   protected updated(): void {
     this._progressFillEl = this.renderRoot.querySelector('#progress-fill');
-    this._progressKnobEl = this.renderRoot.querySelector('#progress-knob');
     this._elapsedEl = this.renderRoot.querySelector('#time-elapsed');
     this._remainingEl = this.renderRoot.querySelector('#time-remaining');
+    this._volFillEl = this.renderRoot.querySelector('#vol-fill');
+    this._volPctEl = this.renderRoot.querySelector('#vol-pct');
 
     this._syncProgressDom();
+    this._syncVolumeDomFromHass();
     this._scheduleProgressTick();
   }
 
   private _layoutMode(w: number, h: number): 'tiny' | 'small' | 'large' {
     if (h > 0 && (h < 115 || w < 210)) return 'tiny';
-    if (h > 0 && h < 210) return 'small';
+    if (h > 0 && h < 200 && !this._browseOpen) return 'small';
     return 'large';
   }
 
-  // --- LIVE PROGRESS TRACKING (O(1) DOM mutation, zero Lit re-render per second) ---
+  // --- LIVE PROGRESS TRACKING (O(1) transform: scaleX, zero Lit re-renders) ---
 
   private _computeCurrentPosition(stateObj?: HassEntity): { pos: number; duration: number } {
     if (!stateObj?.attributes) return { pos: 0, duration: 0 };
@@ -315,17 +386,22 @@ export class MediaPlayerCard extends LitElement {
     return { pos: clamp(pos, 0, duration), duration };
   }
 
+  private _applyProgressDom(pos: number, duration: number): void {
+    const ratio = duration > 0 ? clamp(pos / duration, 0, 1) : 0;
+    if (this._progressFillEl) {
+      this._progressFillEl.style.transform = `scaleX(${ratio.toFixed(4)})`;
+    }
+    if (this._elapsedEl) this._elapsedEl.textContent = formatTime(pos);
+    if (this._remainingEl) this._remainingEl.textContent = `-${formatTime(Math.max(0, duration - pos))}`;
+  }
+
   private _syncProgressDom(): void {
     if (this._scrubbing) return;
     const stateObj = this.hass?.states?.[this._activeEntityId()];
     const { pos, duration } = this._computeCurrentPosition(stateObj);
-    if (duration <= 0) return;
-
-    const pct = clamp((pos / duration) * 100, 0, 100);
-    if (this._progressFillEl) this._progressFillEl.style.width = `${pct.toFixed(2)}%`;
-    if (this._progressKnobEl) this._progressKnobEl.style.left = `${pct.toFixed(2)}%`;
-    if (this._elapsedEl) this._elapsedEl.textContent = formatTime(pos);
-    if (this._remainingEl) this._remainingEl.textContent = `-${formatTime(Math.max(0, duration - pos))}`;
+    if (duration > 0) {
+      this._applyProgressDom(pos, duration);
+    }
   }
 
   private _stopProgressTimer(): void {
@@ -337,7 +413,15 @@ export class MediaPlayerCard extends LitElement {
 
   private _scheduleProgressTick(): void {
     this._stopProgressTimer();
-    if (!this.isConnected || document.hidden || this._scrubbing || this.config?.show_progress === false) return;
+    if (
+      !this.isConnected ||
+      document.hidden ||
+      !this._isVisible ||
+      this._scrubbing ||
+      this.config?.show_progress === false
+    ) {
+      return;
+    }
 
     const stateObj = this.hass?.states?.[this._activeEntityId()];
     if (!stateObj || stateObj.state !== 'playing') return;
@@ -345,14 +429,14 @@ export class MediaPlayerCard extends LitElement {
     const duration = Number(stateObj.attributes?.media_duration);
     if (!Number.isFinite(duration) || duration <= 0) return;
 
-    const delayMs = 1000 - (Date.now() % 1000) + 20;
+    const delayMs = 1000 - (Date.now() % 1000) + 25;
     this._progressTimer = window.setTimeout(() => {
       this._syncProgressDom();
       this._scheduleProgressTick();
-    }, Math.max(80, delayMs));
+    }, Math.max(100, delayMs));
   }
 
-  // --- SURFACE & ARTWORK COLORS ---
+  // --- SURFACE & ARTWORK COLORS (zero flicker/pulse while new cover decodes) ---
 
   private _resolveArtworkUrl(stateObj?: HassEntity): string {
     const local = stateObj?.attributes?.entity_picture_local;
@@ -372,17 +456,14 @@ export class MediaPlayerCard extends LitElement {
         : null;
 
       if (palette) {
-        return {
-          base: palette.surface,
-          primaryGlow: palette.primaryGlow,
-          primaryOpacity: 0.82,
-          secondaryGlow: palette.secondaryGlow,
-          secondaryOpacity: 0.56,
-          accent: palette.accent,
-          dotColor: palette.dotColor,
-        };
+        this._lastArtPalette = palette;
+        return surfaceFromArtPalette(palette);
       }
-      return wantsArt ? PENDING_ART_SURFACE : DEFAULT_PLAYING_SURFACE;
+      // Keep previous extracted palette while new artwork decodes -> zero gray flash/pulse
+      if (wantsArt && this._lastArtPalette) {
+        return surfaceFromArtPalette(this._lastArtPalette);
+      }
+      return DEFAULT_PLAYING_SURFACE;
     }
 
     if (state === 'paused') {
@@ -390,6 +471,155 @@ export class MediaPlayerCard extends LitElement {
     }
 
     return INACTIVE_SURFACE;
+  }
+
+  // --- NATIVE LIBRARY / PLAYLISTS BROWSER (lazy-loaded on tap) ---
+
+  private async _browseMedia(contentId?: string, contentType?: string): Promise<BrowseMediaItem | null> {
+    const entityId = this._activeEntityId();
+    if (!this.hass || typeof this.hass.callWS !== 'function' || !entityId) return null;
+
+    const msg: Record<string, unknown> = {
+      type: 'media_player/browse_media',
+      entity_id: entityId,
+    };
+    if (contentId !== undefined && contentType !== undefined) {
+      msg.media_content_id = contentId;
+      msg.media_content_type = contentType;
+    }
+
+    return this.hass.callWS<BrowseMediaItem>(msg);
+  }
+
+  private _filterAudioCategories(items: BrowseMediaItem[]): BrowseMediaItem[] {
+    const musicOnly = items.filter((item) => !NON_AUDIO_SOURCE_IDS.has(item.media_content_id));
+    return musicOnly.length > 0 ? musicOnly : items;
+  }
+
+  private _localizeCategoryTitle(item: BrowseMediaItem, isDe: boolean): string {
+    if (isDe && CATEGORY_LABELS_DE[item.media_content_id]) {
+      return CATEGORY_LABELS_DE[item.media_content_id];
+    }
+    return item.title;
+  }
+
+  private async _toggleBrowse(event?: Event): Promise<void> {
+    event?.stopPropagation();
+    this._sourceMenuOpen = false;
+
+    if (this._browseOpen) {
+      this._browseOpen = false;
+      this._browseFilter = '';
+      return;
+    }
+
+    this._browseOpen = true;
+    this._browseFilter = '';
+    this._browseError = '';
+
+    // Reuse cached categories if already loaded for this entity, otherwise fetch root + Playlists
+    if (this._browseCategories.length > 0 && this._browseStack.length > 0) {
+      return;
+    }
+
+    const token = ++this._browseRequestToken;
+    this._browseLoading = true;
+    try {
+      const root = await this._browseMedia();
+      if (token !== this._browseRequestToken) return;
+
+      const cats = this._filterAudioCategories(root?.children || []);
+      this._browseCategories = cats;
+
+      // Auto-open "Playlists" (or first expandable music category) so playlists appear in 1 tap!
+      const playlistsTab =
+        cats.find((c) => c.media_content_id === 'playlists' || /playlist/i.test(c.title)) ||
+        cats.find((c) => c.can_expand) ||
+        null;
+
+      if (playlistsTab) {
+        this._browseActiveTabId = playlistsTab.media_content_id;
+        const sub = await this._browseMedia(playlistsTab.media_content_id, playlistsTab.media_content_type);
+        if (token !== this._browseRequestToken) return;
+        this._browseStack = sub ? [sub] : [root!];
+      } else if (root) {
+        this._browseStack = [root];
+      }
+    } catch (err) {
+      if (token === this._browseRequestToken) {
+        this._browseError = String((err as Error)?.message || 'Bibliothek konnte nicht geladen werden');
+      }
+    } finally {
+      if (token === this._browseRequestToken) {
+        this._browseLoading = false;
+      }
+    }
+  }
+
+  private async _openBrowseCategory(cat: BrowseMediaItem, event?: Event): Promise<void> {
+    event?.stopPropagation();
+    const token = ++this._browseRequestToken;
+    this._browseActiveTabId = cat.media_content_id;
+    this._browseFilter = '';
+    this._browseError = '';
+    this._browseLoading = true;
+
+    try {
+      const res = await this._browseMedia(cat.media_content_id, cat.media_content_type);
+      if (token !== this._browseRequestToken) return;
+      if (res) {
+        this._browseStack = [res];
+      }
+    } catch (err) {
+      if (token === this._browseRequestToken) {
+        this._browseError = String((err as Error)?.message || 'Laden fehlgeschlagen');
+      }
+    } finally {
+      if (token === this._browseRequestToken) {
+        this._browseLoading = false;
+      }
+    }
+  }
+
+  private async _expandBrowseItem(item: BrowseMediaItem, event?: Event): Promise<void> {
+    event?.stopPropagation();
+    const token = ++this._browseRequestToken;
+    this._browseFilter = '';
+    this._browseError = '';
+    this._browseLoading = true;
+
+    try {
+      const res = await this._browseMedia(item.media_content_id, item.media_content_type);
+      if (token !== this._browseRequestToken) return;
+      if (res) {
+        this._browseStack = [...this._browseStack, res];
+      }
+    } catch (err) {
+      if (token === this._browseRequestToken) {
+        this._browseError = String((err as Error)?.message || 'Ordner konnte nicht geöffnet werden');
+      }
+    } finally {
+      if (token === this._browseRequestToken) {
+        this._browseLoading = false;
+      }
+    }
+  }
+
+  private _browseBack(event?: Event): void {
+    event?.stopPropagation();
+    this._browseFilter = '';
+    if (this._browseStack.length > 1) {
+      this._browseStack = this._browseStack.slice(0, -1);
+    }
+  }
+
+  private _playBrowseItem(item: BrowseMediaItem, event?: Event): void {
+    event?.stopPropagation();
+    this._callMediaService('play_media', {
+      media_content_id: item.media_content_id,
+      media_content_type: item.media_content_type,
+    });
+    this._browseOpen = false;
   }
 
   // --- SERVICE CALLS & INTERACTIONS ---
@@ -506,65 +736,88 @@ export class MediaPlayerCard extends LitElement {
     }
   }
 
-  // --- POINTER SCRUBBING (PROGRESS) ---
+  // --- O(1) POINTER SCRUBBING (PROGRESS — zero Lit re-render!) ---
 
-  private _pctFromPointer(ev: PointerEvent, track: HTMLElement): number {
+  private _ratioFromPointer(ev: PointerEvent, track: HTMLElement): number {
     const rect = track.getBoundingClientRect();
     if (rect.width <= 0) return 0;
-    return clamp(((ev.clientX - rect.left) / rect.width) * 100, 0, 100);
+    return clamp((ev.clientX - rect.left) / rect.width, 0, 1);
   }
 
-  private _onProgressDown(ev: PointerEvent, canSeek: boolean): void {
-    if (!canSeek) return;
+  private _onProgressDown(ev: PointerEvent, canSeek: boolean, duration: number): void {
+    if (!canSeek || duration <= 0) return;
     ev.stopPropagation();
     const target = ev.currentTarget as HTMLElement;
     target.setPointerCapture?.(ev.pointerId);
     this._scrubbing = true;
     this._stopProgressTimer();
-    this._scrubPct = this._pctFromPointer(ev, target);
+    const ratio = this._ratioFromPointer(ev, target);
+    this._applyProgressDom(ratio * duration, duration);
   }
 
-  private _onProgressMove(ev: PointerEvent): void {
-    if (!this._scrubbing) return;
+  private _onProgressMove(ev: PointerEvent, duration: number): void {
+    if (!this._scrubbing || duration <= 0) return;
     ev.stopPropagation();
     const target = ev.currentTarget as HTMLElement;
-    this._scrubPct = this._pctFromPointer(ev, target);
+    const ratio = this._ratioFromPointer(ev, target);
+    this._applyProgressDom(ratio * duration, duration);
   }
 
   private _onProgressUp(ev: PointerEvent, duration: number): void {
     if (!this._scrubbing) return;
     ev.stopPropagation();
     const target = ev.currentTarget as HTMLElement;
-    const pct = this._pctFromPointer(ev, target);
+    const ratio = this._ratioFromPointer(ev, target);
     target.releasePointerCapture?.(ev.pointerId);
     this._scrubbing = false;
-    this._scrubPct = pct;
 
     if (duration > 0) {
-      const seekPosition = (pct / 100) * duration;
+      const seekPosition = ratio * duration;
+      this._applyProgressDom(seekPosition, duration);
       this._callMediaService('media_seek', { seek_position: Math.round(seekPosition * 10) / 10 });
     }
     this._scheduleProgressTick();
   }
 
-  // --- POINTER DRAGGING (VOLUME) ---
+  // --- O(1) VOLUME BAR (zero Lit re-render during drag + bounce lock!) ---
+
+  private _applyVolumeDom(level: number): void {
+    const clamped = clamp(level, 0, 1);
+    if (this._volFillEl) {
+      this._volFillEl.style.transform = `scaleX(${clamped.toFixed(4)})`;
+    }
+    if (this._volPctEl) {
+      this._volPctEl.textContent = `${Math.round(clamped * 100)}%`;
+    }
+  }
+
+  private _syncVolumeDomFromHass(): void {
+    if (this._draggingVolume || Date.now() < this._volumeLockUntil) return;
+    const stateObj = this.hass?.states?.[this._activeEntityId()];
+    const rawVol = typeof stateObj?.attributes?.volume_level === 'number'
+      ? clamp(stateObj.attributes.volume_level, 0, 1)
+      : 0;
+    this._localVolume = rawVol;
+    this._applyVolumeDom(rawVol);
+  }
 
   private _onVolumeDown(ev: PointerEvent): void {
     ev.stopPropagation();
     const target = ev.currentTarget as HTMLElement;
     target.setPointerCapture?.(ev.pointerId);
-    const val = this._pctFromPointer(ev, target) / 100;
+    const val = this._ratioFromPointer(ev, target);
     this._draggingVolume = true;
-    this._dragVolumeVal = val;
-    this._sendVolumeThrottled(val, true);
+    this._localVolume = val;
+    this._applyVolumeDom(val);
   }
 
   private _onVolumeMove(ev: PointerEvent): void {
     if (!this._draggingVolume) return;
     ev.stopPropagation();
     const target = ev.currentTarget as HTMLElement;
-    const val = this._pctFromPointer(ev, target) / 100;
-    this._dragVolumeVal = val;
+    const val = this._ratioFromPointer(ev, target);
+    this._localVolume = val;
+    this._applyVolumeDom(val);
     this._sendVolumeThrottled(val, false);
   }
 
@@ -572,16 +825,36 @@ export class MediaPlayerCard extends LitElement {
     if (!this._draggingVolume) return;
     ev.stopPropagation();
     const target = ev.currentTarget as HTMLElement;
-    const val = this._pctFromPointer(ev, target) / 100;
+    const val = this._ratioFromPointer(ev, target);
     target.releasePointerCapture?.(ev.pointerId);
     this._draggingVolume = false;
-    this._dragVolumeVal = val;
+    this._localVolume = val;
+    this._volumeLockUntil = Date.now() + 900;
+    this._applyVolumeDom(val);
     this._sendVolumeThrottled(val, true);
+  }
+
+  private _stepVolume(delta: number, canVolumeSet: boolean, event: Event): void {
+    event.stopPropagation();
+    if (!canVolumeSet) {
+      this._callMediaService(delta > 0 ? 'volume_up' : 'volume_down');
+      return;
+    }
+    const base = Date.now() < this._volumeLockUntil
+      ? this._localVolume
+      : (typeof this.hass?.states?.[this._activeEntityId()]?.attributes?.volume_level === 'number'
+          ? this.hass.states[this._activeEntityId()].attributes.volume_level
+          : this._localVolume);
+    const next = clamp(Math.round((base + delta) * 20) / 20, 0, 1);
+    this._localVolume = next;
+    this._volumeLockUntil = Date.now() + 900;
+    this._applyVolumeDom(next);
+    this._sendVolumeThrottled(next, true);
   }
 
   private _sendVolumeThrottled(level: number, force: boolean): void {
     const now = Date.now();
-    if (!force && now - this._lastVolumeSentAt < 120) return;
+    if (!force && now - this._lastVolumeSentAt < 280) return;
     this._lastVolumeSentAt = now;
     this._callMediaService('volume_set', { volume_level: Math.round(clamp(level, 0, 1) * 100) / 100 });
   }
@@ -609,7 +882,105 @@ export class MediaPlayerCard extends LitElement {
     return 'mdi:volume-high';
   }
 
-  // --- RENDER ---
+  // --- LIBRARY BROWSER RENDERER ---
+
+  private _renderLibraryDrawer(isDe: boolean) {
+    const currentNode = this._browseStack[this._browseStack.length - 1];
+    const rawItems = currentNode?.children || [];
+    const filterQ = this._browseFilter.trim().toLowerCase();
+    const visibleItems = (filterQ
+      ? rawItems.filter((it) => it.title.toLowerCase().includes(filterQ))
+      : rawItems
+    ).slice(0, 40);
+
+    return html`
+      <div class="library-drawer" @click=${(ev: Event) => ev.stopPropagation()}>
+        ${this._browseCategories.length > 0 ? html`
+          <div class="lib-tabs">
+            ${this._browseCategories.slice(0, 7).map((cat) => html`
+              <button
+                type="button"
+                class="lib-tab ${this._browseActiveTabId === cat.media_content_id ? 'active' : ''}"
+                @click=${(ev: Event) => this._openBrowseCategory(cat, ev)}
+              >
+                <ha-icon icon="${CATEGORY_ICONS[cat.media_content_id] || 'mdi:music-box-multiple'}"></ha-icon>
+                <span>${this._localizeCategoryTitle(cat, isDe)}</span>
+              </button>
+            `)}
+          </div>
+        ` : ''}
+
+        ${this._browseStack.length > 1 || rawItems.length > 8 ? html`
+          <div class="lib-bar">
+            ${this._browseStack.length > 1 ? html`
+              <button type="button" class="lib-back" @click=${(ev: Event) => this._browseBack(ev)}>
+                <ha-icon icon="mdi:chevron-left"></ha-icon>
+                <span>${currentNode?.title || (isDe ? 'Zurück' : 'Back')}</span>
+              </button>
+            ` : ''}
+            ${rawItems.length > 8 ? html`
+              <input
+                type="search"
+                class="lib-search"
+                placeholder="${isDe ? 'Filtern…' : 'Filter…'}"
+                .value=${this._browseFilter}
+                @input=${(ev: Event) => { this._browseFilter = (ev.target as HTMLInputElement).value; }}
+              />
+            ` : ''}
+          </div>
+        ` : ''}
+
+        <div class="lib-list">
+          ${this._browseLoading ? html`
+            <div class="lib-empty">${isDe ? 'Lade Bibliothek…' : 'Loading library…'}</div>
+          ` : this._browseError ? html`
+            <div class="lib-empty">${this._browseError}</div>
+          ` : visibleItems.length === 0 ? html`
+            <div class="lib-empty">${isDe ? 'Keine Einträge gefunden' : 'No items found'}</div>
+          ` : visibleItems.map((item) => html`
+            <div
+              class="lib-item"
+              role="button"
+              tabindex="0"
+              @click=${(ev: Event) => item.can_play ? this._playBrowseItem(item, ev) : this._expandBrowseItem(item, ev)}
+              @keydown=${(ev: KeyboardEvent) => this._handleKeyDown(ev, () => item.can_play ? this._playBrowseItem(item) : this._expandBrowseItem(item))}
+            >
+              <div class="lib-thumb">
+                ${item.thumbnail ? html`
+                  <img src="${item.thumbnail}" alt="" loading="lazy" />
+                ` : html`
+                  <ha-icon icon="${item.can_play ? 'mdi:playlist-play' : 'mdi:folder-music'}"></ha-icon>
+                `}
+              </div>
+              <span class="lib-item-title">${item.title}</span>
+              ${item.can_play ? html`
+                <button
+                  type="button"
+                  class="lib-action-btn play-mini"
+                  title="${isDe ? 'Abspielen' : 'Play'}"
+                  @click=${(ev: Event) => this._playBrowseItem(item, ev)}
+                >
+                  <ha-icon icon="mdi:play"></ha-icon>
+                </button>
+              ` : ''}
+              ${item.can_expand ? html`
+                <button
+                  type="button"
+                  class="lib-action-btn"
+                  title="${isDe ? 'Öffnen' : 'Open'}"
+                  @click=${(ev: Event) => this._expandBrowseItem(item, ev)}
+                >
+                  <ha-icon icon="mdi:chevron-right"></ha-icon>
+                </button>
+              ` : ''}
+            </div>
+          `)}
+        </div>
+      </div>
+    `;
+  }
+
+  // --- MAIN RENDER ---
 
   render() {
     if (!this.config || !this.hass) return html``;
@@ -648,10 +1019,7 @@ export class MediaPlayerCard extends LitElement {
       : [];
 
     const { pos, duration } = this._computeCurrentPosition(stateObj);
-    const displayPos = this._scrubbing ? (this._scrubPct / 100) * duration : pos;
-    const progressPct = this._scrubbing
-      ? this._scrubPct
-      : (duration > 0 ? clamp((pos / duration) * 100, 0, 100) : 0);
+    const progressRatio = duration > 0 ? clamp(pos / duration, 0, 1) : 0;
 
     const canSeek = Boolean(features & FEATURE.SEEK) && duration > 0;
     const canPrev = Boolean(features & FEATURE.PREVIOUS_TRACK);
@@ -663,12 +1031,15 @@ export class MediaPlayerCard extends LitElement {
     const canVolumeStep = Boolean(features & FEATURE.VOLUME_STEP);
     const canMute = Boolean(features & FEATURE.VOLUME_MUTE);
     const canPower = Boolean(features & (FEATURE.TURN_ON | FEATURE.TURN_OFF));
+    const canBrowse = Boolean(features & FEATURE.BROWSE_MEDIA) && typeof this.hass.callWS === 'function';
     const canSelectSource = Boolean(features & FEATURE.SELECT_SOURCE) && sourceList.length > 0;
 
     const rawVol = typeof stateObj?.attributes?.volume_level === 'number'
       ? clamp(stateObj.attributes.volume_level, 0, 1)
       : 0;
-    const displayVol = this._draggingVolume ? this._dragVolumeVal : rawVol;
+    const displayVol = this._draggingVolume || Date.now() < this._volumeLockUntil
+      ? this._localVolume
+      : rawVol;
     const isMuted = Boolean(stateObj?.attributes?.is_volume_muted);
     const isShuffle = Boolean(stateObj?.attributes?.shuffle);
     const repeatMode = String(stateObj?.attributes?.repeat || 'off');
@@ -696,19 +1067,8 @@ export class MediaPlayerCard extends LitElement {
     return html`
       <ha-card
         class="media-card ${layoutMode} state-${isPlaying ? 'playing' : isPaused ? 'paused' : 'inactive'}"
-        style="--media-accent: ${surface.accent};"
+        style="--media-accent: ${surface.accent}; background-color: ${surface.base}; background-image: ${surface.bgImage};"
       >
-        <div class="bg-layer" style="background-color: ${surface.base};">
-          <div
-            class="glow glow-primary"
-            style="background-color: ${surface.primaryGlow}; opacity: ${surface.primaryOpacity};"
-          ></div>
-          <div
-            class="glow glow-secondary"
-            style="background-color: ${surface.secondaryGlow}; opacity: ${surface.secondaryOpacity};"
-          ></div>
-        </div>
-
         <div class="container">
           <!-- TOP HEADER BAR -->
           ${!isTiny ? html`
@@ -724,7 +1084,14 @@ export class MediaPlayerCard extends LitElement {
                         <button
                           type="button"
                           class="player-pill ${pid === activeId ? 'selected' : ''}"
-                          @click=${(ev: Event) => { ev.stopPropagation(); this._selectedEntity = pid; this._sourceMenuOpen = false; }}
+                          @click=${(ev: Event) => {
+                            ev.stopPropagation();
+                            this._selectedEntity = pid;
+                            this._sourceMenuOpen = false;
+                            this._browseCategories = [];
+                            this._browseStack = [];
+                            this._browseOpen = false;
+                          }}
                         >
                           ${pPlaying ? html`<span class="mini-live-dot"></span>` : ''}
                           <span>${pName}</span>
@@ -746,7 +1113,19 @@ export class MediaPlayerCard extends LitElement {
               </div>
 
               <div class="header-right">
-                ${showSource && (source || canSelectSource) ? html`
+                ${canBrowse ? html`
+                  <button
+                    type="button"
+                    class="metric-pill browse-pill ${this._browseOpen ? 'active' : ''}"
+                    title="${isDe ? 'Playlists & Bibliothek' : 'Playlists & Library'}"
+                    @click=${(ev: Event) => this._toggleBrowse(ev)}
+                  >
+                    <ha-icon icon="${this._browseOpen ? 'mdi:close' : 'mdi:playlist-music'}"></ha-icon>
+                    <span>${this._browseOpen ? (isDe ? 'Schließen' : 'Close') : 'Playlists'}</span>
+                  </button>
+                ` : ''}
+
+                ${showSource && !this._browseOpen && (source || canSelectSource) ? html`
                   <button
                     type="button"
                     class="metric-pill ${canSelectSource ? 'clickable' : ''}"
@@ -781,7 +1160,7 @@ export class MediaPlayerCard extends LitElement {
             </div>
           ` : ''}
 
-          <!-- SOURCE PICKER OVERLAY (on tap of source pill) -->
+          <!-- SOURCE PICKER OVERLAY -->
           ${this._sourceMenuOpen && canSelectSource ? html`
             <div class="source-drawer" @click=${(ev: Event) => ev.stopPropagation()}>
               ${sourceList.map((src) => html`
@@ -799,7 +1178,7 @@ export class MediaPlayerCard extends LitElement {
           <!-- HERO NOW-PLAYING ROW -->
           <div class="hero">
             <div
-              class="artwork ${artUrl ? 'has-art' : 'no-art'} ${isPlaying ? 'playing' : ''}"
+              class="artwork ${artUrl ? 'has-art' : 'no-art'}"
               role="button"
               tabindex="0"
               aria-label="${primaryHeadline}"
@@ -828,7 +1207,7 @@ export class MediaPlayerCard extends LitElement {
               <div class="tiny-actions">
                 <button
                   type="button"
-                  class="play-btn tiny-play"
+                  class="play-btn tiny-play ${isPlaying ? 'is-playing' : ''}"
                   aria-label="${isPlaying ? 'Pause' : 'Play'}"
                   @click=${(ev: Event) => this._togglePlayPause(stateObj, ev)}
                 >
@@ -848,31 +1227,35 @@ export class MediaPlayerCard extends LitElement {
             ` : ''}
           </div>
 
-          <!-- LIVE SEEKABLE PROGRESS BAR -->
-          ${showProgress ? html`
+          <!-- LAZY-LOADED PLAYLISTS & LIBRARY DRAWER -->
+          ${this._browseOpen ? this._renderLibraryDrawer(isDe) : ''}
+
+          <!-- LIVE SEEKABLE PROGRESS BAR (GPU transform: scaleX) -->
+          ${showProgress && !this._browseOpen ? html`
             <div class="progress-wrap">
               <div
                 class="progress-track ${canSeek ? 'seekable' : ''}"
-                @pointerdown=${(ev: PointerEvent) => this._onProgressDown(ev, canSeek)}
-                @pointermove=${(ev: PointerEvent) => this._onProgressMove(ev)}
+                @pointerdown=${(ev: PointerEvent) => this._onProgressDown(ev, canSeek, duration)}
+                @pointermove=${(ev: PointerEvent) => this._onProgressMove(ev, duration)}
                 @pointerup=${(ev: PointerEvent) => this._onProgressUp(ev, duration)}
                 @pointercancel=${(ev: PointerEvent) => this._onProgressUp(ev, duration)}
               >
                 <div class="progress-rail">
-                  <div class="progress-fill" id="progress-fill" style="width: ${progressPct.toFixed(2)}%;"></div>
+                  <div
+                    class="progress-fill"
+                    id="progress-fill"
+                    style="transform: scaleX(${progressRatio.toFixed(4)});"
+                  ></div>
                 </div>
-                ${canSeek ? html`
-                  <div class="progress-knob ${this._scrubbing ? 'active' : ''}" id="progress-knob" style="left: ${progressPct.toFixed(2)}%;"></div>
-                ` : ''}
               </div>
               <div class="progress-times">
-                <span id="time-elapsed">${formatTime(displayPos)}</span>
-                <span id="time-remaining">-${formatTime(Math.max(0, duration - displayPos))}</span>
+                <span id="time-elapsed">${formatTime(pos)}</span>
+                <span id="time-remaining">-${formatTime(Math.max(0, duration - pos))}</span>
               </div>
             </div>
           ` : ''}
 
-          <!-- GLASS CONTROL DECK (Transport + Volume) -->
+          <!-- GLASS CONTROL DECK (Transport + High-Visibility Touch Volume Bar) -->
           ${(showControls || showVolume) && stateObj ? html`
             <div class="control-deck ${isSmall ? 'compact' : ''}">
               ${showControls ? html`
@@ -945,7 +1328,7 @@ export class MediaPlayerCard extends LitElement {
                 <div class="volume-row">
                   <button
                     type="button"
-                    class="icon-btn vol-btn ${isMuted ? 'is-muted' : ''}"
+                    class="vol-step-btn ${isMuted ? 'is-muted' : ''}"
                     title="${isMuted ? (isDe ? 'Ton an' : 'Unmute') : (isDe ? 'Stumm' : 'Mute')}"
                     aria-label="Mute"
                     @click=${(ev: Event) => canMute && this._callMediaService('volume_mute', { is_volume_muted: !isMuted }, ev)}
@@ -953,9 +1336,19 @@ export class MediaPlayerCard extends LitElement {
                     <ha-icon icon="${this._volumeIcon(displayVol, isMuted)}"></ha-icon>
                   </button>
 
+                  <button
+                    type="button"
+                    class="vol-step-btn"
+                    title="${isDe ? 'Leiser (-5 %)' : 'Volume down'}"
+                    aria-label="Volume down"
+                    @click=${(ev: Event) => this._stepVolume(-0.05, canVolumeSet, ev)}
+                  >
+                    <ha-icon icon="mdi:minus"></ha-icon>
+                  </button>
+
                   ${canVolumeSet ? html`
                     <div
-                      class="vol-track"
+                      class="vol-bar ${isMuted ? 'muted' : ''}"
                       role="slider"
                       aria-label="Volume"
                       aria-valuemin="0"
@@ -966,29 +1359,31 @@ export class MediaPlayerCard extends LitElement {
                       @pointerup=${(ev: PointerEvent) => this._onVolumeUp(ev)}
                       @pointercancel=${(ev: PointerEvent) => this._onVolumeUp(ev)}
                     >
-                      <div class="vol-rail">
-                        <div class="vol-fill ${isMuted ? 'muted' : ''}" style="width: ${(displayVol * 100).toFixed(1)}%;"></div>
-                      </div>
-                      <div class="vol-knob ${this._draggingVolume ? 'active' : ''}" style="left: ${(displayVol * 100).toFixed(1)}%;"></div>
+                      <div
+                        class="vol-bar-fill"
+                        id="vol-fill"
+                        style="transform: scaleX(${displayVol.toFixed(4)});"
+                      ></div>
+                      <span class="vol-bar-pct" id="vol-pct">${Math.round(displayVol * 100)}%</span>
                     </div>
-                    <span class="vol-pct">${Math.round(displayVol * 100)}%</span>
-                  ` : html`
-                    <div class="vol-steps">
-                      <button type="button" class="icon-btn" aria-label="Volume down" @click=${(ev: Event) => this._callMediaService('volume_down', {}, ev)}>
-                        <ha-icon icon="mdi:minus"></ha-icon>
-                      </button>
-                      <button type="button" class="icon-btn" aria-label="Volume up" @click=${(ev: Event) => this._callMediaService('volume_up', {}, ev)}>
-                        <ha-icon icon="mdi:plus"></ha-icon>
-                      </button>
-                    </div>
-                  `}
+                  ` : html`<div class="vol-spacer"></div>`}
+
+                  <button
+                    type="button"
+                    class="vol-step-btn"
+                    title="${isDe ? 'Lauter (+5 %)' : 'Volume up'}"
+                    aria-label="Volume up"
+                    @click=${(ev: Event) => this._stepVolume(0.05, canVolumeSet, ev)}
+                  >
+                    <ha-icon icon="mdi:plus"></ha-icon>
+                  </button>
                 </div>
               ` : ''}
             </div>
           ` : ''}
 
           <!-- OPTIONAL FOOTER: SPEAKER GROUPS & QUICK PRESETS -->
-          ${showFooterExtras && stateObj ? html`
+          ${showFooterExtras && !this._browseOpen && stateObj ? html`
             <div class="extras-row">
               ${groupEntities.map((gid) => {
                 const gObj = this.hass.states[gid];
@@ -1031,13 +1426,14 @@ export class MediaPlayerCard extends LitElement {
         isolation: isolate;
       }
 
+      /* Single-layer static gradient background (zero mask-image / GPU compositing overhead) */
       ha-card.media-card {
+        display: block;
         width: 100%;
         height: 100%;
         position: relative;
         overflow: hidden;
         box-sizing: border-box;
-        background: transparent;
         color: #ffffff;
         border-radius: var(--ha-card-border-radius, 12px);
         box-shadow: var(--ha-card-box-shadow, none);
@@ -1045,36 +1441,8 @@ export class MediaPlayerCard extends LitElement {
         container-type: inline-size;
       }
 
-      /* Surface & layered radial glow masks (aligned with Slick suite) */
-      .bg-layer {
-        position: absolute;
-        inset: 0;
-        z-index: 0;
-        transition: background-color 0.65s ease;
-      }
-      .bg-layer::after {
-        content: '';
-        position: absolute;
-        inset: 0;
-        background: linear-gradient(180deg, rgba(0, 0, 0, 0.04), rgba(0, 0, 0, 0.24));
-      }
-      .glow {
-        position: absolute;
-        inset: 0;
-        transition: background-color 0.65s ease, opacity 0.65s ease;
-      }
-      .glow-primary {
-        -webkit-mask-image: radial-gradient(74% 66% at 14% 12%, #000 12%, transparent 100%);
-        mask-image: radial-gradient(74% 66% at 14% 12%, #000 12%, transparent 100%);
-      }
-      .glow-secondary {
-        -webkit-mask-image: radial-gradient(70% 60% at 90% 92%, #000 10%, transparent 100%);
-        mask-image: radial-gradient(70% 60% at 90% 92%, #000 10%, transparent 100%);
-      }
-
       .container {
         position: relative;
-        z-index: 1;
         height: 100%;
         padding: clamp(10px, 3.4cqi, 16px);
         box-sizing: border-box;
@@ -1086,7 +1454,6 @@ export class MediaPlayerCard extends LitElement {
         overflow: hidden;
       }
 
-      /* Dead-center <ha-icon> everywhere */
       ha-icon {
         display: flex;
         align-items: center;
@@ -1109,10 +1476,9 @@ export class MediaPlayerCard extends LitElement {
         flex: 1 1 auto;
       }
       .title {
-        font-size: clamp(0.78rem, 3.2cqi, 1.02rem);
+        font-size: clamp(0.78rem, 3.2cqi, 1rem);
         font-weight: 500;
         opacity: 0.92;
-        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -1142,7 +1508,6 @@ export class MediaPlayerCard extends LitElement {
         font-weight: 500;
         white-space: nowrap;
         cursor: pointer;
-        transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
       }
       .player-pill.selected {
         background: rgba(255, 255, 255, 0.16);
@@ -1159,39 +1524,41 @@ export class MediaPlayerCard extends LitElement {
       .header-right {
         display: flex;
         align-items: center;
-        gap: 7px;
+        gap: 6px;
         flex: 0 0 auto;
       }
       .metric-pill {
         display: inline-flex;
         align-items: center;
         gap: 4px;
-        padding: 3px 8px;
+        padding: 4px 9px;
         border-radius: 999px;
-        border: none;
-        background: rgba(0, 0, 0, 0.24);
-        color: rgba(255, 255, 255, 0.88);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        background: rgba(0, 0, 0, 0.26);
+        color: rgba(255, 255, 255, 0.9);
         font-family: inherit;
-        font-size: clamp(0.58rem, 2cqi, 0.72rem);
-        font-weight: 400;
+        font-size: clamp(0.6rem, 2.1cqi, 0.74rem);
+        font-weight: 500;
         white-space: nowrap;
-        max-width: 110px;
+        max-width: 118px;
       }
       .metric-pill span {
         overflow: hidden;
         text-overflow: ellipsis;
       }
-      .metric-pill.clickable {
+      .metric-pill.clickable,
+      .metric-pill.browse-pill {
         cursor: pointer;
       }
-      .metric-pill.clickable:hover {
-        background: rgba(255, 255, 255, 0.16);
+      .metric-pill.browse-pill.active {
+        background: var(--media-accent, #8fe3b0);
+        color: #101820;
+        border-color: transparent;
       }
       .metric-pill ha-icon {
-        --mdc-icon-size: 13px;
-        width: 13px;
-        height: 13px;
-        opacity: 0.8;
+        --mdc-icon-size: 14px;
+        width: 14px;
+        height: 14px;
       }
       .media-status {
         display: inline-flex;
@@ -1200,7 +1567,6 @@ export class MediaPlayerCard extends LitElement {
         font-size: clamp(0.64rem, 2.2cqi, 0.8rem);
         font-weight: 500;
         white-space: nowrap;
-        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
       }
       .dot {
         width: 8px;
@@ -1217,7 +1583,7 @@ export class MediaPlayerCard extends LitElement {
         gap: 6px;
         padding: 8px;
         border-radius: 12px;
-        background: rgba(0, 0, 0, 0.36);
+        background: rgba(0, 0, 0, 0.34);
         border: 1px solid rgba(255, 255, 255, 0.14);
         max-height: 88px;
         overflow-y: auto;
@@ -1227,7 +1593,7 @@ export class MediaPlayerCard extends LitElement {
         border-radius: 999px;
         border: 1px solid rgba(255, 255, 255, 0.14);
         background: rgba(255, 255, 255, 0.08);
-        color: rgba(255, 255, 255, 0.86);
+        color: rgba(255, 255, 255, 0.88);
         font-family: inherit;
         font-size: 0.72rem;
         cursor: pointer;
@@ -1245,30 +1611,26 @@ export class MediaPlayerCard extends LitElement {
         align-items: center;
         gap: clamp(10px, 3cqi, 14px);
         flex: 1 1 auto;
-        min-height: 0;
+        min-height: 46px;
         min-width: 0;
         overflow: hidden;
       }
       .artwork {
         position: relative;
         height: 100%;
-        max-height: clamp(48px, 16cqi, 70px);
+        max-height: clamp(46px, 15cqi, 68px);
         width: auto;
         aspect-ratio: 1 / 1;
-        border-radius: 13px;
+        border-radius: 12px;
         flex: 0 0 auto;
         overflow: hidden;
         cursor: pointer;
         background: rgba(0, 0, 0, 0.28);
         border: 1px solid rgba(255, 255, 255, 0.16);
-        box-shadow: 0 5px 14px rgba(0, 0, 0, 0.34);
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.32);
         display: flex;
         align-items: center;
         justify-content: center;
-        transition: transform 0.25s ease, box-shadow 0.3s ease;
-      }
-      .artwork.playing {
-        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42);
       }
       .artwork-img {
         width: 100%;
@@ -1277,9 +1639,9 @@ export class MediaPlayerCard extends LitElement {
         display: block;
       }
       .artwork-placeholder {
-        --mdc-icon-size: clamp(22px, 7cqi, 32px);
-        width: clamp(22px, 7cqi, 32px);
-        height: clamp(22px, 7cqi, 32px);
+        --mdc-icon-size: 26px;
+        width: 26px;
+        height: 26px;
         opacity: 0.55;
       }
 
@@ -1291,10 +1653,9 @@ export class MediaPlayerCard extends LitElement {
         justify-content: center;
         gap: 3px;
         cursor: pointer;
-        text-shadow: 0 1px 3px rgba(0, 0, 0, 0.32);
       }
       .track-title {
-        font-size: clamp(0.95rem, 4.2cqi, 1.34rem);
+        font-size: clamp(0.95rem, 4.1cqi, 1.32rem);
         font-weight: 400;
         line-height: 1.2;
         letter-spacing: -0.015em;
@@ -1304,7 +1665,7 @@ export class MediaPlayerCard extends LitElement {
         text-overflow: ellipsis;
       }
       .track-sub {
-        font-size: clamp(0.7rem, 2.6cqi, 0.88rem);
+        font-size: clamp(0.7rem, 2.5cqi, 0.86rem);
         font-weight: 300;
         color: rgba(255, 255, 255, 0.78);
         white-space: nowrap;
@@ -1312,16 +1673,205 @@ export class MediaPlayerCard extends LitElement {
         text-overflow: ellipsis;
       }
 
-      /* Live Seekable Progress Bar */
+      /* Built-in Playlists / Library Drawer */
+      .library-drawer {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        background: rgba(0, 0, 0, 0.28);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 14px;
+        padding: 8px;
+        flex: 1 1 auto;
+        min-height: 140px;
+        max-height: 260px;
+        overflow: hidden;
+      }
+      .lib-tabs {
+        display: flex;
+        gap: 5px;
+        overflow-x: auto;
+        scrollbar-width: none;
+        flex: 0 0 auto;
+      }
+      .lib-tabs::-webkit-scrollbar { display: none; }
+      .lib-tab {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 5px 10px;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        background: rgba(255, 255, 255, 0.06);
+        color: rgba(255, 255, 255, 0.78);
+        font-family: inherit;
+        font-size: 0.72rem;
+        font-weight: 500;
+        white-space: nowrap;
+        cursor: pointer;
+        flex: 0 0 auto;
+      }
+      .lib-tab.active {
+        background: var(--media-accent, #8fe3b0);
+        color: #101820;
+        border-color: transparent;
+      }
+      .lib-tab ha-icon {
+        --mdc-icon-size: 14px;
+        width: 14px;
+        height: 14px;
+      }
+      .lib-bar {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex: 0 0 auto;
+      }
+      .lib-back {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        padding: 4px 8px 4px 4px;
+        border-radius: 8px;
+        border: none;
+        background: rgba(255, 255, 255, 0.1);
+        color: #ffffff;
+        font-family: inherit;
+        font-size: 0.72rem;
+        font-weight: 500;
+        cursor: pointer;
+        max-width: 55%;
+      }
+      .lib-back span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .lib-back ha-icon {
+        --mdc-icon-size: 16px;
+        width: 16px;
+        height: 16px;
+      }
+      .lib-search {
+        flex: 1 1 auto;
+        min-width: 0;
+        padding: 5px 9px;
+        border-radius: 8px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        background: rgba(0, 0, 0, 0.28);
+        color: #ffffff;
+        font-family: inherit;
+        font-size: 0.76rem;
+        outline: none;
+      }
+      .lib-search::placeholder {
+        color: rgba(255, 255, 255, 0.48);
+      }
+      .lib-list {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        overflow-y: auto;
+        flex: 1 1 auto;
+        min-height: 0;
+        scrollbar-width: thin;
+        scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+      }
+      .lib-list::-webkit-scrollbar {
+        width: 4px;
+      }
+      .lib-list::-webkit-scrollbar-track {
+        background: transparent;
+      }
+      .lib-list::-webkit-scrollbar-thumb {
+        background: rgba(255, 255, 255, 0.22);
+        border-radius: 2px;
+      }
+      .lib-item {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        padding: 5px 6px;
+        border-radius: 10px;
+        cursor: pointer;
+        background: rgba(255, 255, 255, 0.04);
+      }
+      .lib-item:active {
+        background: rgba(255, 255, 255, 0.14);
+      }
+      .lib-thumb {
+        width: 34px;
+        height: 34px;
+        border-radius: 7px;
+        overflow: hidden;
+        flex: 0 0 auto;
+        background: rgba(255, 255, 255, 0.08);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: rgba(255, 255, 255, 0.65);
+      }
+      .lib-thumb img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+      .lib-thumb ha-icon {
+        --mdc-icon-size: 18px;
+        width: 18px;
+        height: 18px;
+      }
+      .lib-item-title {
+        flex: 1 1 auto;
+        min-width: 0;
+        font-size: 0.8rem;
+        font-weight: 400;
+        color: rgba(255, 255, 255, 0.94);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .lib-action-btn {
+        width: 30px;
+        height: 30px;
+        border-radius: 50%;
+        border: none;
+        background: rgba(255, 255, 255, 0.08);
+        color: rgba(255, 255, 255, 0.9);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        flex: 0 0 auto;
+        padding: 0;
+      }
+      .lib-action-btn.play-mini {
+        background: var(--media-accent, #8fe3b0);
+        color: #101820;
+      }
+      .lib-action-btn ha-icon {
+        --mdc-icon-size: 17px;
+        width: 17px;
+        height: 17px;
+      }
+      .lib-empty {
+        text-align: center;
+        font-size: 0.78rem;
+        opacity: 0.68;
+        padding: 18px 8px;
+      }
+
+      /* Live Seekable Progress Bar (GPU scaleX, zero reflow) */
       .progress-wrap {
         display: flex;
         flex-direction: column;
-        gap: 2px;
+        gap: 3px;
         flex: 0 0 auto;
       }
       .progress-track {
         position: relative;
-        height: 12px;
+        height: 14px;
         display: flex;
         align-items: center;
         touch-action: none;
@@ -1331,32 +1881,16 @@ export class MediaPlayerCard extends LitElement {
       }
       .progress-rail {
         width: 100%;
-        height: 4px;
-        border-radius: 2px;
-        background: rgba(255, 255, 255, 0.18);
+        height: 5px;
+        border-radius: 3px;
+        background: rgba(255, 255, 255, 0.16);
         overflow: hidden;
       }
       .progress-fill {
+        width: 100%;
         height: 100%;
         background: var(--media-accent, #8fe3b0);
-        border-radius: 2px;
-        will-change: width;
-      }
-      .progress-knob {
-        position: absolute;
-        top: 50%;
-        width: 10px;
-        height: 10px;
-        border-radius: 50%;
-        background: #ffffff;
-        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
-        transform: translate(-50%, -50%) scale(0.85);
-        transition: transform 0.15s ease;
-        pointer-events: none;
-      }
-      .progress-track:hover .progress-knob,
-      .progress-knob.active {
-        transform: translate(-50%, -50%) scale(1.15);
+        transform-origin: left center;
       }
       .progress-times {
         display: flex;
@@ -1368,20 +1902,20 @@ export class MediaPlayerCard extends LitElement {
         line-height: 1;
       }
 
-      /* Translucent Glass Control Deck (matches SimpleClimate / EnergyFlow tiles) */
+      /* Glass Control Deck */
       .control-deck {
         display: flex;
         flex-direction: column;
-        gap: 6px;
+        gap: 7px;
         background: rgba(0, 0, 0, 0.24);
         border-radius: 15px;
-        padding: 7px clamp(10px, 3cqi, 14px);
+        padding: 8px clamp(10px, 3cqi, 14px);
         flex: 0 0 auto;
       }
       .control-deck.compact {
         flex-direction: row;
         align-items: center;
-        gap: 10px;
+        gap: 8px;
         padding: 6px 10px;
         border-radius: 14px;
       }
@@ -1394,7 +1928,7 @@ export class MediaPlayerCard extends LitElement {
       }
       .control-deck.compact .transport-row {
         flex: 0 0 auto;
-        gap: 4px;
+        gap: 3px;
       }
 
       .deck-divider {
@@ -1403,48 +1937,43 @@ export class MediaPlayerCard extends LitElement {
         background: linear-gradient(
           to right,
           rgba(255, 255, 255, 0.03),
-          rgba(255, 255, 255, 0.22) 25%,
-          rgba(255, 255, 255, 0.22) 75%,
+          rgba(255, 255, 255, 0.2) 25%,
+          rgba(255, 255, 255, 0.2) 75%,
           rgba(255, 255, 255, 0.03)
         );
       }
       .control-deck.compact .deck-divider {
         width: 1px;
-        height: 26px;
+        height: 28px;
         background: linear-gradient(
           to bottom,
           rgba(255, 255, 255, 0.03),
-          rgba(255, 255, 255, 0.24) 25%,
-          rgba(255, 255, 255, 0.24) 75%,
+          rgba(255, 255, 255, 0.22) 25%,
+          rgba(255, 255, 255, 0.22) 75%,
           rgba(255, 255, 255, 0.03)
         );
       }
 
       .icon-btn {
-        width: 32px;
-        height: 32px;
+        width: 34px;
+        height: 34px;
         border-radius: 50%;
         border: none;
         background: transparent;
-        color: rgba(255, 255, 255, 0.88);
+        color: rgba(255, 255, 255, 0.9);
         display: inline-flex;
         align-items: center;
         justify-content: center;
         cursor: pointer;
         padding: 0;
-        transition: background-color 0.16s ease, color 0.16s ease, transform 0.14s ease;
-      }
-      .icon-btn:hover {
-        background: rgba(255, 255, 255, 0.12);
-        color: #ffffff;
       }
       .icon-btn:active {
-        transform: scale(0.92);
+        background: rgba(255, 255, 255, 0.16);
       }
       .icon-btn ha-icon {
-        --mdc-icon-size: 21px;
-        width: 21px;
-        height: 21px;
+        --mdc-icon-size: 22px;
+        width: 22px;
+        height: 22px;
       }
       .icon-btn.sub-btn {
         color: rgba(255, 255, 255, 0.56);
@@ -1472,8 +2001,8 @@ export class MediaPlayerCard extends LitElement {
       }
 
       .play-btn {
-        width: 38px;
-        height: 38px;
+        width: 40px;
+        height: 40px;
         border-radius: 50%;
         border: 1px solid rgba(255, 255, 255, 0.22);
         background: rgba(255, 255, 255, 0.16);
@@ -1483,109 +2012,102 @@ export class MediaPlayerCard extends LitElement {
         justify-content: center;
         cursor: pointer;
         padding: 0;
-        box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28);
-        transition: transform 0.15s ease, background-color 0.35s ease, filter 0.16s ease;
+        box-shadow: 0 3px 8px rgba(0, 0, 0, 0.26);
       }
       .play-btn.is-playing {
         background: var(--media-accent, #8fe3b0);
         color: #101820;
         border-color: transparent;
       }
-      .play-btn:hover {
-        filter: brightness(1.08);
-      }
-      .play-btn:active {
-        transform: scale(0.92);
-      }
       .play-btn ha-icon {
-        --mdc-icon-size: 22px;
-        width: 22px;
-        height: 22px;
+        --mdc-icon-size: 23px;
+        width: 23px;
+        height: 23px;
       }
       .control-deck.compact .play-btn {
         width: 36px;
         height: 36px;
       }
-      .control-deck.compact .play-btn ha-icon {
-        --mdc-icon-size: 21px;
-        width: 21px;
-        height: 21px;
-      }
 
-      /* Volume Row */
+      /* Wall-Tablet High-Visibility Touch Volume Bar (iOS Control Center style) */
       .volume-row {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: 6px;
         flex: 1 1 auto;
         min-width: 0;
       }
-      .vol-btn {
-        width: 28px;
-        height: 28px;
+      .vol-step-btn {
+        width: 32px;
+        height: 32px;
+        border-radius: 10px;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        background: rgba(255, 255, 255, 0.08);
+        color: rgba(255, 255, 255, 0.9);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
         flex: 0 0 auto;
+        padding: 0;
       }
-      .vol-btn ha-icon {
+      .vol-step-btn:active {
+        background: rgba(255, 255, 255, 0.2);
+      }
+      .vol-step-btn.is-muted {
+        color: #ff8a7a;
+        border-color: rgba(255, 138, 122, 0.4);
+      }
+      .vol-step-btn ha-icon {
         --mdc-icon-size: 18px;
         width: 18px;
         height: 18px;
       }
-      .vol-btn.is-muted {
-        color: #ff8a7a;
-      }
-      .vol-track {
+
+      .vol-bar {
         position: relative;
         flex: 1 1 auto;
-        height: 20px;
-        display: flex;
-        align-items: center;
+        min-width: 64px;
+        height: 32px;
+        border-radius: 10px;
+        background: rgba(255, 255, 255, 0.12);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        overflow: hidden;
         cursor: pointer;
         touch-action: none;
-        min-width: 48px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        user-select: none;
       }
-      .vol-rail {
-        width: 100%;
-        height: 5px;
-        border-radius: 3px;
-        background: rgba(255, 255, 255, 0.16);
-        overflow: hidden;
-      }
-      .vol-fill {
-        height: 100%;
-        border-radius: 3px;
-        background: var(--media-accent, #8fe3b0);
-      }
-      .vol-fill.muted {
-        background: rgba(255, 255, 255, 0.32);
-      }
-      .vol-knob {
+      .vol-bar-fill {
         position: absolute;
-        top: 50%;
-        width: 12px;
-        height: 12px;
-        border-radius: 50%;
-        background: #ffffff;
-        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
-        transform: translate(-50%, -50%);
-        transition: transform 0.14s ease;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        background: var(--media-accent, #8fe3b0);
+        opacity: 0.78;
+        transform-origin: left center;
         pointer-events: none;
       }
-      .vol-knob.active {
-        transform: translate(-50%, -50%) scale(1.22);
+      .vol-bar.muted .vol-bar-fill {
+        background: rgba(255, 255, 255, 0.3);
+        opacity: 0.45;
       }
-      .vol-pct {
-        flex: 0 0 auto;
-        min-width: 2.6em;
-        text-align: right;
-        font-size: clamp(0.64rem, 2.2cqi, 0.76rem);
-        font-weight: 500;
-        opacity: 0.8;
+      .vol-bar-pct {
+        position: relative;
+        z-index: 1;
+        padding: 1px 8px;
+        border-radius: 999px;
+        background: rgba(0, 0, 0, 0.3);
+        font-size: 0.78rem;
+        font-weight: 600;
+        color: #ffffff;
         font-variant-numeric: tabular-nums;
+        pointer-events: none;
       }
-      .vol-steps {
-        display: inline-flex;
-        gap: 4px;
-        margin-left: auto;
+      .vol-spacer {
+        flex: 1 1 auto;
       }
 
       /* Extras Footer (Speaker Groups & Presets) */
@@ -1606,17 +2128,13 @@ export class MediaPlayerCard extends LitElement {
         border-radius: 999px;
         border: 1px solid rgba(255, 255, 255, 0.14);
         background: rgba(0, 0, 0, 0.24);
-        color: rgba(255, 255, 255, 0.82);
+        color: rgba(255, 255, 255, 0.84);
         font-family: inherit;
         font-size: clamp(0.6rem, 2cqi, 0.72rem);
         font-weight: 500;
         white-space: nowrap;
         cursor: pointer;
         flex: 0 0 auto;
-        transition: background-color 0.2s ease, border-color 0.2s ease;
-      }
-      .extra-chip:hover {
-        background: rgba(255, 255, 255, 0.14);
       }
       .extra-chip.joined {
         background: rgba(255, 255, 255, 0.18);
@@ -1635,12 +2153,11 @@ export class MediaPlayerCard extends LitElement {
         gap: 6px;
       }
       ha-card.small .artwork {
-        max-height: 48px;
-        border-radius: 11px;
+        max-height: 46px;
+        border-radius: 10px;
       }
       ha-card.small .track-title {
-        font-size: clamp(0.9rem, 4cqi, 1.15rem);
-        -webkit-line-clamp: 1;
+        font-size: clamp(0.9rem, 4cqi, 1.12rem);
       }
 
       ha-card.tiny .container {
@@ -1653,7 +2170,6 @@ export class MediaPlayerCard extends LitElement {
       }
       ha-card.tiny .track-title {
         font-size: 0.92rem;
-        -webkit-line-clamp: 1;
       }
       ha-card.tiny .track-sub {
         font-size: 0.72rem;
@@ -1742,5 +2258,5 @@ window.customCards.push({
   type: 'slick-media-player-card',
   name: 'Slick Media Player',
   preview: true,
-  description: 'Slick media player card with album-art ambient colors, live seek bar, volume slider, and speaker grouping.',
+  description: 'Lightweight Slick media player card with album-art colors, playlists browser, and fast touch volume bar.',
 });
