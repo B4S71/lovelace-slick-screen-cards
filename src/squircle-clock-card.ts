@@ -1516,6 +1516,14 @@ export class SquircleClockCard extends LitElement {
   }
 }
 
+const TIMER_ENTITY_SCHEMA: SchemaItem[] = [
+  {
+    name: "entity",
+    label: "Entität",
+    selector: { entity: { domain: ["sensor", "timer"] } },
+  },
+];
+
 // --- EDITOR (LIT) ---
 class SquircleClockEditor extends LitElement {
   hass!: HomeAssistant;
@@ -1619,14 +1627,15 @@ class SquircleClockEditor extends LitElement {
                 @change=${(e: Event) =>
                   this._updateTimer(idx, { color: (e.target as HTMLInputElement).value })}
               />
-              <ha-selector
+              <ha-form
                 class="entity-selector"
                 .hass=${this.hass}
-                .selector=${{ entity: { domain: ['sensor', 'timer'] } }}
-                .value=${timer.entity}
+                .data=${{ entity: timer.entity }}
+                .schema=${TIMER_ENTITY_SCHEMA}
+                .computeLabel=${(s: SchemaItem) => s.label || s.name}
                 @value-changed=${(e: CustomEvent) =>
-                  this._updateTimer(idx, { entity: e.detail.value || '' })}
-              ></ha-selector>
+                  this._updateTimer(idx, { entity: e.detail.value?.entity || '' })}
+              ></ha-form>
               <button
                 type="button"
                 class="remove-btn"

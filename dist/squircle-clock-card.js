@@ -406,7 +406,7 @@ const x=globalThis,w=t=>t,k=x.trustedTypes,A=k?k.createPolicy("lit-html",{create
         white-space: nowrap;
         font-variant-numeric: tabular-nums;
       }
-    `}}class yt extends lt{static get properties(){return{hass:{attribute:!1},_config:{state:!0}}}setConfig(t){this._config=t}_emitConfig(t){this.dispatchEvent(new CustomEvent("config-changed",{detail:{config:t},bubbles:!0,composed:!0}))}_valueChanged(t){if(!this._config||!this.hass)return;const e={...this._config,...t.detail.value};this._emitConfig(e)}_getTimerList(){var t;return((null===(t=this._config)||void 0===t?void 0:t.timers)||[]).map((t,e)=>"string"==typeof t?{entity:t,color:pt[e%pt.length]}:{entity:t.entity||"",name:t.name,color:t.color||pt[e%pt.length]})}_updateTimer(t,e){const i=this._getTimerList();i[t]={...i[t],...e},this._emitConfig({...this._config,timers:i})}_addTimer(){const t=this._getTimerList();t.push({entity:"",color:pt[t.length%pt.length]}),this._emitConfig({...this._config,timers:t})}_removeTimer(t){const e=this._getTimerList();e.splice(t,1);const i={...this._config};e.length?i.timers=e:delete i.timers,this._emitConfig(i)}render(){if(!this.hass||!this._config)return K``;const t=this._getTimerList();return K`
+    `}}const yt=[{name:"entity",label:"Entität",selector:{entity:{domain:["sensor","timer"]}}}];class vt extends lt{static get properties(){return{hass:{attribute:!1},_config:{state:!0}}}setConfig(t){this._config=t}_emitConfig(t){this.dispatchEvent(new CustomEvent("config-changed",{detail:{config:t},bubbles:!0,composed:!0}))}_valueChanged(t){if(!this._config||!this.hass)return;const e={...this._config,...t.detail.value};this._emitConfig(e)}_getTimerList(){var t;return((null===(t=this._config)||void 0===t?void 0:t.timers)||[]).map((t,e)=>"string"==typeof t?{entity:t,color:pt[e%pt.length]}:{entity:t.entity||"",name:t.name,color:t.color||pt[e%pt.length]})}_updateTimer(t,e){const i=this._getTimerList();i[t]={...i[t],...e},this._emitConfig({...this._config,timers:i})}_addTimer(){const t=this._getTimerList();t.push({entity:"",color:pt[t.length%pt.length]}),this._emitConfig({...this._config,timers:t})}_removeTimer(t){const e=this._getTimerList();e.splice(t,1);const i={...this._config};e.length?i.timers=e:delete i.timers,this._emitConfig(i)}render(){if(!this.hass||!this._config)return K``;const t=this._getTimerList();return K`
       <ha-form
         .hass=${this.hass}
         .data=${this._config}
@@ -432,13 +432,14 @@ const x=globalThis,w=t=>t,k=x.trustedTypes,A=k?k.createPolicy("lit-html",{create
                 title="Farbe"
                 @change=${t=>this._updateTimer(e,{color:t.target.value})}
               />
-              <ha-selector
+              <ha-form
                 class="entity-selector"
                 .hass=${this.hass}
-                .selector=${{entity:{domain:["sensor","timer"]}}}
-                .value=${t.entity}
-                @value-changed=${t=>this._updateTimer(e,{entity:t.detail.value||""})}
-              ></ha-selector>
+                .data=${{entity:t.entity}}
+                .schema=${yt}
+                .computeLabel=${t=>t.label||t.name}
+                @value-changed=${t=>{var i;return this._updateTimer(e,{entity:(null===(i=t.detail.value)||void 0===i?void 0:i.entity)||""})}}
+              ></ha-form>
               <button
                 type="button"
                 class="remove-btn"
@@ -509,5 +510,5 @@ const x=globalThis,w=t=>t,k=x.trustedTypes,A=k?k.createPolicy("lit-html",{create
       .remove-btn:hover {
         background: rgba(127, 127, 127, 0.12);
       }
-    `}}customElements.get("slick-squircle-clock-card")||customElements.define("slick-squircle-clock-card",ft),customElements.get("slick-squircle-clock-editor")||customElements.define("slick-squircle-clock-editor",yt),window.customCards=window.customCards||[],window.customCards.push({type:"slick-squircle-clock-card",name:"Slick Squircle Clock",preview:!0,description:"A customizable clock card with analog and digital modes."});export{ft as SquircleClockCard};
+    `}}customElements.get("slick-squircle-clock-card")||customElements.define("slick-squircle-clock-card",ft),customElements.get("slick-squircle-clock-editor")||customElements.define("slick-squircle-clock-editor",vt),window.customCards=window.customCards||[],window.customCards.push({type:"slick-squircle-clock-card",name:"Slick Squircle Clock",preview:!0,description:"A customizable clock card with analog and digital modes."});export{ft as SquircleClockCard};
 //# sourceMappingURL=squircle-clock-card.js.map
