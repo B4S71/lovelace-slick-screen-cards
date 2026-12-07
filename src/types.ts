@@ -117,6 +117,12 @@ export interface ForecastData {
 }
 
 // Squircle Clock Card Types
+export interface SquircleClockTimerConfig {
+  entity: string;
+  name?: string;
+  color?: string;
+}
+
 export interface SquircleClockCardConfig extends LovelaceCardConfig {
   type: 'custom:slick-squircle-clock-card';
   display_mode?: 'analog' | 'digital';
@@ -130,6 +136,7 @@ export interface SquircleClockCardConfig extends LovelaceCardConfig {
   timezone?: string;
   timezone_entity?: string;
   sun_entity?: string;
+  timers?: Array<string | SquircleClockTimerConfig>;
 }
 
 // Simple Climate Card Types

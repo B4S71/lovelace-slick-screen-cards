@@ -1,16 +1,47 @@
 /**
  * Squircle Clock Card
- * @version 0.3.0
+ * @version 0.4.0
  */
 
 import { LitElement, html, css, svg, type PropertyValues } from 'lit';
 import type {
   HomeAssistant,
   SquircleClockCardConfig,
+  SquircleClockTimerConfig,
 } from './types';
 import { collectConfigEntityIds, hasRelevantChange } from './hass-utils';
 
-const CARD_VERSION = "0.3.0";
+const CARD_VERSION = "0.4.0";
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const HOUR_MS = 3_600_000;
+
+const DEFAULT_TIMER_COLORS = [
+  '#38bdf8', // sky cyan
+  '#fb923c', // warm orange
+  '#a78bfa', // soft violet
+  '#34d399', // emerald mint
+  '#f472b6', // rose pink
+  '#facc15', // amber yellow
+];
+
+interface NormalizedTimer {
+  entity: string;
+  name?: string;
+  color: string;
+}
+
+interface ResolvedTimer {
+  entity: string;
+  name?: string;
+  color: string;
+  targetMs: number;
+  remainingMs: number;
+  inLastHour: boolean;
+  startAngle: number;
+  endAngle: number;
+  sweepDeg: number;
+}
 
 console.info(
   `%c SQUIRCLE-CLOCK-CARD %c ${CARD_VERSION} `,
@@ -175,6 +206,8 @@ export class SquircleClockCard extends LitElement {
   private _resizeObserver?: ResizeObserver;
   private _tickTimeout?: number;
   private _entityIds = new Set<string>();
+  private _normalizedTimers: NormalizedTimer[] = [];
+  private _hasLastHourTimer = false;
   private _lastAmbientPhase: AmbientPhase = 'neutral';
   private _lastTimezoneValue?: string;
 
@@ -185,6 +218,8 @@ export class SquircleClockCard extends LitElement {
   private _timeDisplay: HTMLElement | null = null;
   private _ampmDisplay: HTMLElement | null = null;
   private _dateDisplay: HTMLElement | null = null;
+  private _timerBgLayer: SVGGElement | null = null;
+  private _timerFgLayer: SVGGElement | null = null;
   private _ticks: Array<SVGLineElement | null> = [];
 
   // Cached Intl formatters (avoid re-instantiating every second)
@@ -200,6 +235,7 @@ export class SquircleClockCard extends LitElement {
   private _lastHourAngle = -999;
   private _lastMinAngle = -999;
   private _lastSecAngle = -999;
+  private _lastTimerKey = '';
 
   static get properties() {
     return {
@@ -269,6 +305,27 @@ export class SquircleClockCard extends LitElement {
     }
 
     this.config = newConfig;
+    this._normalizedTimers = (newConfig.timers || [])
+      .map((item, idx) => {
+        if (typeof item === 'string') {
+          const entity = item.trim();
+          return entity
+            ? { entity, color: DEFAULT_TIMER_COLORS[idx % DEFAULT_TIMER_COLORS.length] }
+            : undefined;
+        }
+        if (item && typeof item === 'object' && typeof item.entity === 'string') {
+          const entity = item.entity.trim();
+          if (!entity) return undefined;
+          return {
+            entity,
+            name: item.name,
+            color: item.color?.trim() || DEFAULT_TIMER_COLORS[idx % DEFAULT_TIMER_COLORS.length],
+          };
+        }
+        return undefined;
+      })
+      .filter((t): t is NormalizedTimer => Boolean(t));
+
     this._entityIds = collectConfigEntityIds(this.config);
     if (this.config.surface_style !== 'theme' && this.config.sun_entity) {
       this._entityIds.add(this.config.sun_entity);
@@ -324,8 +381,9 @@ export class SquircleClockCard extends LitElement {
       return false;
     }
 
-    // Even when a tracked entity (e.g. sun.sun) changes, skip re-rendering if
-    // neither the resolved timezone nor the ambient day/night phase changed.
+    // Even when a tracked entity (e.g. sun.sun or a timer) changes, skip full
+    // Lit re-rendering if neither the resolved timezone nor ambient phase changed;
+    // for timer entity changes, update the SVG timer layers directly in-place.
     if (changedProps.size === 1 && changedProps.has('hass')) {
       const oldHass = changedProps.get('hass') as HomeAssistant | undefined;
       if (oldHass && this.hass && oldHass.localize === this.hass.localize && oldHass.themes === this.hass.themes) {
@@ -333,7 +391,14 @@ export class SquircleClockCard extends LitElement {
         const nextPhase = this._computeAmbientPhase();
         const tzChanged = nextTz !== this._lastTimezoneValue;
         const phaseChanged = nextPhase !== this._lastAmbientPhase;
-        if (!tzChanged && !phaseChanged) {
+        const timerChanged = this._normalizedTimers.some(
+          (t) => oldHass.states[t.entity] !== this.hass?.states[t.entity]
+        );
+        if (timerChanged && this._timerBgLayer && this._timerFgLayer) {
+          this._updateTimers(new Date(), nextTz, true);
+          this._scheduleNextTick(false);
+        }
+        if (!tzChanged && !phaseChanged && !(timerChanged && (!this._timerBgLayer || !this._timerFgLayer))) {
           return false;
         }
       }
@@ -388,6 +453,8 @@ export class SquircleClockCard extends LitElement {
     this._timeDisplay = root.querySelector('#time-display');
     this._ampmDisplay = root.querySelector('#ampm-display');
     this._dateDisplay = root.querySelector('#date-display');
+    this._timerBgLayer = root.querySelector('#timer-bg-layer');
+    this._timerFgLayer = root.querySelector('#timer-fg-layer');
 
     this._ticks = [];
     if (this.config?.display_mode === 'digital' && this.config?.show_ticks !== false) {
@@ -404,6 +471,7 @@ export class SquircleClockCard extends LitElement {
     this._lastHourAngle = -999;
     this._lastMinAngle = -999;
     this._lastSecAngle = -999;
+    this._lastTimerKey = '';
   }
 
   private _resolveTimezone(): string | undefined {
@@ -543,6 +611,9 @@ export class SquircleClockCard extends LitElement {
     } else if (showSeconds) {
       // Crisp 1 Hz aligned just past the full second boundary
       delayMs = 1000 - (now % 1000) + 15;
+    } else if (this._hasLastHourTimer) {
+      // Keep active last-hour countdown arcs moving smoothly even when seconds are hidden
+      delayMs = 2000 - (now % 2000) + 20;
     } else {
       // Minute-aligned wakeup when seconds are disabled (1 wakeup/min)
       delayMs = 60000 - (now % 60000) + 40;
@@ -565,6 +636,287 @@ export class SquircleClockCard extends LitElement {
       this._updateAnalog(parts, now, tz, force);
     } else {
       this._updateDigital(parts, now, tz, force);
+    }
+
+    this._updateTimers(now, tz, force);
+  }
+
+  // --- TIMER RESOLUTION & RENDERING ---
+
+  private _parseDurationMs(raw: string, unit?: string, deviceClass?: string): number | undefined {
+    const trimmed = raw.trim();
+    if (!trimmed) return undefined;
+
+    // HH:MM:SS or MM:SS format
+    if (trimmed.includes(':')) {
+      const segs = trimmed.split(':').map((s) => Number(s));
+      if (segs.some((n) => !Number.isFinite(n) || n < 0)) return undefined;
+      if (segs.length === 3) {
+        return (segs[0] * 3600 + segs[1] * 60 + segs[2]) * 1000;
+      }
+      if (segs.length === 2) {
+        return (segs[0] * 60 + segs[1]) * 1000;
+      }
+      return undefined;
+    }
+
+    const num = Number(trimmed);
+    if (!Number.isFinite(num) || num <= 0) return undefined;
+
+    const u = (unit || '').trim().toLowerCase();
+    if (u === 'ms' || u === 'millisecond' || u === 'milliseconds') return num;
+    if (u === 's' || u === 'sec' || u === 'secs' || u === 'second' || u === 'seconds') return num * 1000;
+    if (u === 'min' || u === 'mins' || u === 'm' || u === 'minute' || u === 'minutes') return num * 60_000;
+    if (u === 'h' || u === 'hr' || u === 'hrs' || u === 'hour' || u === 'hours') return num * 3_600_000;
+    if (deviceClass === 'duration') return num * 1000;
+
+    return undefined;
+  }
+
+  private _resolveTimerTargetMs(entityId: string, nowMs: number): number | undefined {
+    const stateObj = this.hass?.states?.[entityId];
+    if (!stateObj) return undefined;
+
+    const rawState = String(stateObj.state ?? '').trim();
+    const lowerState = rawState.toLowerCase();
+    if (!rawState || ['unavailable', 'unknown', 'none', 'off', 'idle', 'paused'].includes(lowerState)) {
+      return undefined;
+    }
+
+    const attrs = stateObj.attributes || {};
+
+    // 1. Native Home Assistant timer.* entities
+    if (entityId.startsWith('timer.')) {
+      if (lowerState !== 'active') return undefined;
+      if (typeof attrs.finishes_at === 'string') {
+        const parsed = Date.parse(attrs.finishes_at);
+        if (Number.isFinite(parsed) && parsed > nowMs) return parsed;
+      }
+      if (typeof attrs.remaining === 'string') {
+        const durMs = this._parseDurationMs(attrs.remaining);
+        const baseMs = Date.parse(stateObj.last_changed || stateObj.last_updated || '') || nowMs;
+        if (durMs && baseMs + durMs > nowMs) return baseMs + durMs;
+      }
+      return undefined;
+    }
+
+    // 2. Explicit finishes_at attribute if provided
+    if (typeof attrs.finishes_at === 'string') {
+      const parsed = Date.parse(attrs.finishes_at);
+      if (Number.isFinite(parsed) && parsed > nowMs) return parsed;
+    }
+
+    // 3. Timestamp sensors (e.g. Alexa next_timer, alarms, reminders)
+    const deviceClass = String(attrs.device_class || '').toLowerCase();
+    if (deviceClass === 'timestamp' || /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(rawState)) {
+      const parsed = Date.parse(rawState);
+      if (Number.isFinite(parsed) && parsed > nowMs) return parsed;
+      return undefined;
+    }
+
+    // 4. Duration sensors (e.g. Home Connect oven/hob remaining time)
+    const durMs = this._parseDurationMs(rawState, attrs.unit_of_measurement, deviceClass);
+    if (durMs !== undefined && durMs > 0) {
+      const updatedMs = Date.parse(stateObj.last_updated || stateObj.last_changed || '');
+      const baseMs = Number.isFinite(updatedMs) ? updatedMs : nowMs;
+      const targetMs = baseMs + durMs;
+      if (targetMs > nowMs) return targetMs;
+    }
+
+    return undefined;
+  }
+
+  private _collectActiveTimers(now: Date, tz: string | undefined): ResolvedTimer[] {
+    if (!this._normalizedTimers.length || !this.hass) return [];
+
+    const nowMs = now.getTime();
+    const nowParts = this._getTimeParts(now, tz);
+    const nowMinAngle = (nowParts.minutes + (nowParts.seconds + nowParts.ms / 1000) / 60) * 6;
+    const active: ResolvedTimer[] = [];
+
+    for (const cfg of this._normalizedTimers) {
+      const targetMs = this._resolveTimerTargetMs(cfg.entity, nowMs);
+      if (targetMs === undefined) continue;
+
+      const remainingMs = targetMs - nowMs;
+      if (remainingMs <= 0) continue;
+
+      const inLastHour = remainingMs <= HOUR_MS;
+      if (inLastHour) {
+        const sweepDeg = Math.min(360, (remainingMs / HOUR_MS) * 360);
+        const endAngle = (nowMinAngle + sweepDeg) % 360;
+        active.push({
+          entity: cfg.entity,
+          name: cfg.name,
+          color: cfg.color,
+          targetMs,
+          remainingMs,
+          inLastHour: true,
+          startAngle: nowMinAngle,
+          endAngle,
+          sweepDeg,
+        });
+      } else {
+        const targetParts = this._getTimeParts(new Date(targetMs), tz);
+        const targetHourAngle = ((targetParts.hours24 % 12) + targetParts.minutes / 60) * 30;
+        active.push({
+          entity: cfg.entity,
+          name: cfg.name,
+          color: cfg.color,
+          targetMs,
+          remainingMs,
+          inLastHour: false,
+          startAngle: targetHourAngle,
+          endAngle: targetHourAngle,
+          sweepDeg: 0,
+        });
+      }
+    }
+
+    return active;
+  }
+
+  private _buildSquircleSectorPath(
+    startDeg: number,
+    sweepDeg: number,
+    w: number,
+    h: number,
+    radius: number,
+    inset: number
+  ): string {
+    const cx = w / 2;
+    const cy = h / 2;
+    const clampedSweep = Math.max(0.5, Math.min(360, sweepDeg));
+    const steps = Math.max(4, Math.ceil(clampedSweep / 2.5));
+    const parts: string[] = [`M ${cx.toFixed(2)} ${cy.toFixed(2)}`];
+
+    for (let i = 0; i <= steps; i++) {
+      const angle = startDeg + (clampedSweep * i) / steps;
+      const p = this._getPointOnRoundedRect(angle, w, h, radius, inset);
+      parts.push(`L ${p.x.toFixed(2)} ${p.y.toFixed(2)}`);
+    }
+
+    parts.push('Z');
+    return parts.join(' ');
+  }
+
+  private _buildSquircleBandPath(
+    startDeg: number,
+    sweepDeg: number,
+    w: number,
+    h: number,
+    radius: number,
+    outerInset: number,
+    innerInset: number
+  ): string {
+    const clampedSweep = Math.max(0.5, Math.min(360, sweepDeg));
+    const steps = Math.max(4, Math.ceil(clampedSweep / 2.5));
+    const parts: string[] = [];
+
+    for (let i = 0; i <= steps; i++) {
+      const angle = startDeg + (clampedSweep * i) / steps;
+      const p = this._getPointOnRoundedRect(angle, w, h, radius, outerInset);
+      parts.push(`${i === 0 ? 'M' : 'L'} ${p.x.toFixed(2)} ${p.y.toFixed(2)}`);
+    }
+
+    for (let i = steps; i >= 0; i--) {
+      const angle = startDeg + (clampedSweep * i) / steps;
+      const p = this._getPointOnRoundedRect(angle, w, h, radius, innerInset);
+      parts.push(`L ${p.x.toFixed(2)} ${p.y.toFixed(2)}`);
+    }
+
+    parts.push('Z');
+    return parts.join(' ');
+  }
+
+  private _updateTimers(now: Date, tz: string | undefined, force: boolean): void {
+    if (!this._timerBgLayer || !this._timerFgLayer) {
+      this._hasLastHourTimer = false;
+      return;
+    }
+
+    const active = this._collectActiveTimers(now, tz);
+    this._hasLastHourTimer = active.some((t) => t.inLastHour);
+
+    const w = this._width || 220;
+    const h = this._height || 220;
+    const minDim = Math.min(w, h);
+    const radius = this._borderRadius || Math.min(20, minDim * 0.14);
+
+    // Compact signature to skip DOM rebuild when geometry has not meaningfully moved
+    const key = `${w}x${h}:${active
+      .map((t) => `${t.entity}|${t.color}|${t.inLastHour ? 1 : 0}|${t.startAngle.toFixed(1)}|${t.endAngle.toFixed(1)}|${t.sweepDeg.toFixed(1)}`)
+      .join(';')}`;
+
+    if (!force && key === this._lastTimerKey) return;
+    this._lastTimerKey = key;
+
+    this._timerBgLayer.replaceChildren();
+    this._timerFgLayer.replaceChildren();
+
+    if (!active.length) return;
+
+    const isAnalog = this.config.display_mode === 'analog';
+    const outerInset = Math.max(5, Math.round(minDim * 0.032));
+    const hourLength = isAnalog
+      ? Math.max(9, Math.round(minDim * 0.068))
+      : Math.max(7, Math.round(minDim * 0.048));
+    const stripeOuter = Math.max(2, outerInset - 1.5);
+    const stripeInner = outerInset + hourLength + Math.max(2, Math.round(minDim * 0.012));
+    const stripeWidth = Math.max(3, Math.min(5, minDim * 0.018));
+
+    const bandBaseInset = stripeInner + Math.max(2, Math.round(minDim * 0.01));
+    const bandThickness = Math.max(4, Math.min(7, Math.round(minDim * 0.025)));
+    const bandGap = 2;
+
+    // Render longer last-hour timers first so shorter (more urgent) ones sit cleanly on top
+    const lastHourTimers = active
+      .filter((t) => t.inLastHour)
+      .sort((a, b) => b.remainingMs - a.remainingMs);
+    const sectorOpacity = lastHourTimers.length > 1 ? 0.12 : 0.18;
+
+    lastHourTimers.forEach((timer, idx) => {
+      // 1. Shrinking translucent sector filling the interior clockwise to the finish mark
+      const sectorPath = document.createElementNS(SVG_NS, 'path');
+      sectorPath.setAttribute(
+        'd',
+        this._buildSquircleSectorPath(timer.startAngle, timer.sweepDeg, w, h, radius, bandBaseInset)
+      );
+      sectorPath.setAttribute('fill', timer.color);
+      sectorPath.setAttribute('fill-opacity', String(sectorOpacity));
+      this._timerBgLayer!.appendChild(sectorPath);
+
+      // 2. Crisp concentric inner ring band along the squircle perimeter
+      const trackOuter = bandBaseInset + idx * (bandThickness + bandGap);
+      const trackInner = trackOuter + bandThickness;
+      if (trackInner < minDim * 0.44) {
+        const bandPath = document.createElementNS(SVG_NS, 'path');
+        bandPath.setAttribute(
+          'd',
+          this._buildSquircleBandPath(timer.startAngle, timer.sweepDeg, w, h, radius, trackOuter, trackInner)
+        );
+        bandPath.setAttribute('fill', timer.color);
+        bandPath.setAttribute('fill-opacity', '0.88');
+        this._timerBgLayer!.appendChild(bandPath);
+      }
+    });
+
+    // 3. Colored target stripe on the perimeter for every active timer
+    //    (> 1h: hour position only; <= 1h: target minute position)
+    for (const timer of active) {
+      const pOuter = this._getPointOnRoundedRect(timer.endAngle, w, h, radius, stripeOuter);
+      const pInner = this._getPointOnRoundedRect(timer.endAngle, w, h, radius, stripeInner);
+      const line = document.createElementNS(SVG_NS, 'line');
+      line.setAttribute('class', 'timer-marker');
+      line.setAttribute('x1', pInner.x.toFixed(2));
+      line.setAttribute('y1', pInner.y.toFixed(2));
+      line.setAttribute('x2', pOuter.x.toFixed(2));
+      line.setAttribute('y2', pOuter.y.toFixed(2));
+      line.setAttribute('stroke', timer.color);
+      line.setAttribute('stroke-width', stripeWidth.toFixed(1));
+      line.setAttribute('stroke-linecap', 'round');
+      line.style.filter = `drop-shadow(0 0 3px ${timer.color})`;
+      this._timerFgLayer.appendChild(line);
     }
   }
 
@@ -747,7 +1099,9 @@ export class SquircleClockCard extends LitElement {
 
     return html`
       <svg class="clock-svg" viewBox="0 0 ${w} ${h}" aria-hidden="true">
+        <g id="timer-bg-layer" class="timer-bg-layer"></g>
         ${this._renderTicks(w, h, radius, minDim, true)}
+        <g id="timer-fg-layer" class="timer-fg-layer"></g>
 
         ${showNumerals ? svg`
           <text class="analog-num" style="font-size: ${numFontSize}px" x="${n12.x.toFixed(1)}" y="${n12.y.toFixed(1)}">12</text>
@@ -814,10 +1168,14 @@ export class SquircleClockCard extends LitElement {
       : minDim * (is12h ? 0.235 : 0.26);
     const dateSize = Math.max(10, Math.min(16, minDim * 0.072));
 
+    const showSvg = this.config.show_ticks !== false || this._normalizedTimers.length > 0;
+
     return html`
-      ${this.config.show_ticks !== false ? html`
+      ${showSvg ? html`
         <svg class="clock-svg" viewBox="0 0 ${w} ${h}" aria-hidden="true">
+          <g id="timer-bg-layer" class="timer-bg-layer"></g>
           ${this._renderTicks(w, h, radius, minDim, false)}
+          <g id="timer-fg-layer" class="timer-fg-layer"></g>
         </svg>
       ` : ''}
 
@@ -1174,10 +1532,7 @@ class SquircleClockEditor extends LitElement {
     this._config = config;
   }
 
-  _valueChanged(ev: CustomEvent) {
-    if (!this._config || !this.hass) return;
-    const newConfig = { ...this._config, ...ev.detail.value };
-
+  private _emitConfig(newConfig: SquircleClockCardConfig) {
     this.dispatchEvent(new CustomEvent("config-changed", {
       detail: { config: newConfig },
       bubbles: true,
@@ -1185,8 +1540,56 @@ class SquircleClockEditor extends LitElement {
     }));
   }
 
+  _valueChanged(ev: CustomEvent) {
+    if (!this._config || !this.hass) return;
+    const newConfig = { ...this._config, ...ev.detail.value };
+    this._emitConfig(newConfig);
+  }
+
+  private _getTimerList(): SquircleClockTimerConfig[] {
+    return (this._config?.timers || []).map((item, idx) => {
+      if (typeof item === 'string') {
+        return { entity: item, color: DEFAULT_TIMER_COLORS[idx % DEFAULT_TIMER_COLORS.length] };
+      }
+      return {
+        entity: item.entity || '',
+        name: item.name,
+        color: item.color || DEFAULT_TIMER_COLORS[idx % DEFAULT_TIMER_COLORS.length],
+      };
+    });
+  }
+
+  private _updateTimer(index: number, patch: Partial<SquircleClockTimerConfig>) {
+    const list = this._getTimerList();
+    list[index] = { ...list[index], ...patch };
+    this._emitConfig({ ...this._config, timers: list });
+  }
+
+  private _addTimer() {
+    const list = this._getTimerList();
+    list.push({
+      entity: '',
+      color: DEFAULT_TIMER_COLORS[list.length % DEFAULT_TIMER_COLORS.length],
+    });
+    this._emitConfig({ ...this._config, timers: list });
+  }
+
+  private _removeTimer(index: number) {
+    const list = this._getTimerList();
+    list.splice(index, 1);
+    const nextConfig: SquircleClockCardConfig = { ...this._config };
+    if (list.length) {
+      nextConfig.timers = list;
+    } else {
+      delete nextConfig.timers;
+    }
+    this._emitConfig(nextConfig);
+  }
+
   render() {
     if (!this.hass || !this._config) return html``;
+
+    const timers = this._getTimerList();
 
     return html`
       <ha-form
@@ -1196,6 +1599,109 @@ class SquircleClockEditor extends LitElement {
         .computeLabel=${(s: SchemaItem) => s.label || s.name}
         @value-changed=${this._valueChanged}
       ></ha-form>
+
+      <div class="timers-section">
+        <div class="timers-header">
+          <div class="timers-title">Timer-Geräte</div>
+          <button type="button" class="add-btn" @click=${this._addTimer}>+ Timer hinzufügen</button>
+        </div>
+        <div class="timers-hint">
+          Unterstützt Timestamp-Sensoren (z. B. Alexa), Restzeit-Sensoren (z. B. Backrohr/Kochfeld) und HA-Timer.
+        </div>
+        ${timers.map(
+          (timer, idx) => html`
+            <div class="timer-row">
+              <input
+                type="color"
+                class="color-input"
+                .value=${timer.color || DEFAULT_TIMER_COLORS[idx % DEFAULT_TIMER_COLORS.length]}
+                title="Farbe"
+                @change=${(e: Event) =>
+                  this._updateTimer(idx, { color: (e.target as HTMLInputElement).value })}
+              />
+              <ha-selector
+                class="entity-selector"
+                .hass=${this.hass}
+                .selector=${{ entity: { domain: ['sensor', 'timer'] } }}
+                .value=${timer.entity}
+                @value-changed=${(e: CustomEvent) =>
+                  this._updateTimer(idx, { entity: e.detail.value || '' })}
+              ></ha-selector>
+              <button
+                type="button"
+                class="remove-btn"
+                title="Entfernen"
+                @click=${() => this._removeTimer(idx)}
+              >✕</button>
+            </div>
+          `
+        )}
+      </div>
+    `;
+  }
+
+  static get styles() {
+    return css`
+      .timers-section {
+        margin-top: 16px;
+        padding-top: 14px;
+        border-top: 1px solid var(--divider-color, rgba(127, 127, 127, 0.25));
+      }
+      .timers-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 4px;
+      }
+      .timers-title {
+        font-size: 14px;
+        font-weight: 500;
+        color: var(--primary-text-color);
+      }
+      .timers-hint {
+        font-size: 12px;
+        color: var(--secondary-text-color);
+        margin-bottom: 10px;
+      }
+      .timer-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 8px;
+      }
+      .color-input {
+        width: 34px;
+        height: 34px;
+        padding: 2px;
+        border: 1px solid var(--divider-color, rgba(127, 127, 127, 0.35));
+        border-radius: 6px;
+        background: transparent;
+        cursor: pointer;
+        flex: 0 0 auto;
+      }
+      .entity-selector {
+        flex: 1 1 auto;
+        min-width: 0;
+      }
+      .add-btn,
+      .remove-btn {
+        border: 1px solid var(--divider-color, rgba(127, 127, 127, 0.35));
+        border-radius: 6px;
+        background: transparent;
+        color: var(--primary-text-color);
+        cursor: pointer;
+        font-size: 12px;
+        padding: 6px 10px;
+      }
+      .remove-btn {
+        padding: 6px 8px;
+        flex: 0 0 auto;
+      }
+      .add-btn:hover,
+      .remove-btn:hover {
+        background: rgba(127, 127, 127, 0.12);
+      }
     `;
   }
 }

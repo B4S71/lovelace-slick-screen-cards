@@ -1,6 +1,6 @@
 /**
  * Squircle Clock Card
- * @version 0.3.0
+ * @version 0.4.0
  */
 import { LitElement, type PropertyValues } from 'lit';
 import type { HomeAssistant, SquircleClockCardConfig } from './types';
@@ -13,6 +13,8 @@ export declare class SquircleClockCard extends LitElement {
     private _resizeObserver?;
     private _tickTimeout?;
     private _entityIds;
+    private _normalizedTimers;
+    private _hasLastHourTimer;
     private _lastAmbientPhase;
     private _lastTimezoneValue?;
     private _hourHand;
@@ -21,6 +23,8 @@ export declare class SquircleClockCard extends LitElement {
     private _timeDisplay;
     private _ampmDisplay;
     private _dateDisplay;
+    private _timerBgLayer;
+    private _timerFgLayer;
     private _ticks;
     private _timeFormatterKey;
     private _timeFormatter?;
@@ -32,6 +36,7 @@ export declare class SquircleClockCard extends LitElement {
     private _lastHourAngle;
     private _lastMinAngle;
     private _lastSecAngle;
+    private _lastTimerKey;
     static get properties(): {
         hass: {
             attribute: boolean;
@@ -73,6 +78,12 @@ export declare class SquircleClockCard extends LitElement {
     private _stopClock;
     private _scheduleNextTick;
     private _tickNow;
+    private _parseDurationMs;
+    private _resolveTimerTargetMs;
+    private _collectActiveTimers;
+    private _buildSquircleSectorPath;
+    private _buildSquircleBandPath;
+    private _updateTimers;
     private _updateAnalog;
     private _updateDigital;
     private _getPointOnRoundedRect;
