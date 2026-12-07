@@ -1190,7 +1190,7 @@ export class SimpleClimateCard extends LitElement {
 
          <div class="metrics-row">
            <div class="footer-metrics ${hotWaterStateObj ? 'two-cols' : 'one-col'}">
-               <div class="targets">
+               <div class="targets ${stateObj.state !== 'off' && targetLow !== undefined && targetHigh !== undefined && targetLow !== targetHigh ? 'three-slots' : 'two-slots'}">
                  ${this._renderTargets(stateObj, targetLow, targetHigh)}
                </div>
                ${this._renderHotWater(hotWaterStateObj)}
@@ -1214,44 +1214,42 @@ export class SimpleClimateCard extends LitElement {
       const mode = stateObj.state;
       const modeIcon = this._getClimateModeIcon(stateObj);
       const activityIndicator = this._getClimateActivityIndicator(stateObj);
-      const segments = [];
-      segments.push(this._renderModeIcon(modeIcon, activityIndicator));
-       // If off, show state chip but still allow hot water details.
-       if (mode === 'off') {
-          segments.push(html`<div class="divider"></div>`);
-          segments.push(html`<div class="target-chip">OFF</div>`);
-       } else {
-          segments.push(html`<div class="divider"></div>`);
 
-          // heat_cool -> show both
-          // heat -> show low
-          // cool -> show high
-          // But hvac_modes might allow more.
-        
-          // Simplification: If we have distinct low/high, show range. If same, show one.
-          if (low !== undefined && high !== undefined && low !== high) {
-            segments.push(html`
-              <div class="target-group">
-                <div class="target-label">Min</div>
-                <div class="target-val">${this._formatTemperature(low)}</div>
-              </div>
-              <div class="divider"></div>
-              <div class="target-group">
-                <div class="target-label">Max</div>
-                <div class="target-val">${this._formatTemperature(high)}</div>
-              </div>
-            `);
-          } else {
-            segments.push(html`
-              <div class="target-group">
-                <div class="target-label">Target</div>
-                <div class="target-val">${this._formatTemperature(low ?? high)}</div>
-              </div>
-            `);
-          }
-        }
+      // If off, show status icon and OFF chip.
+      if (mode === 'off') {
+        return html`
+          ${this._renderModeIcon(modeIcon, activityIndicator)}
+          <div class="divider"></div>
+          <div class="target-chip">OFF</div>
+        `;
+      }
 
-      return html`${segments}`;
+      // If we have distinct low/high, show Min | Status | Max.
+      if (low !== undefined && high !== undefined && low !== high) {
+        return html`
+          <div class="target-group">
+            <div class="target-label">Min</div>
+            <div class="target-val">${this._formatTemperature(low)}</div>
+          </div>
+          <div class="divider"></div>
+          ${this._renderModeIcon(modeIcon, activityIndicator)}
+          <div class="divider"></div>
+          <div class="target-group">
+            <div class="target-label">Max</div>
+            <div class="target-val">${this._formatTemperature(high)}</div>
+          </div>
+        `;
+      }
+
+      // Single target: Status | Target.
+      return html`
+        ${this._renderModeIcon(modeIcon, activityIndicator)}
+        <div class="divider"></div>
+        <div class="target-group">
+          <div class="target-label">Target</div>
+          <div class="target-val">${this._formatTemperature(low ?? high)}</div>
+        </div>
+      `;
     }
 
     _renderHotWater(hotWaterStateObj?: any) {
@@ -1268,19 +1266,19 @@ export class SimpleClimateCard extends LitElement {
 
       return html`
         <div
-          class="targets hot-water-bubble"
+          class="targets hot-water-bubble three-slots"
           @click=${(ev: Event) => this._openEntityMoreInfo(hotWaterEntityId, ev)}
         >
+          <div class="target-group">
+            <div class="target-label">Temp</div>
+            <div class="target-val">${this._formatTemperature(tankTemperature)}</div>
+          </div>
+          <div class="divider"></div>
           ${this._renderModeIcon(modeIcon, activityIndicator)}
           <div class="divider"></div>
           <div class="target-group">
             <div class="target-label">Set</div>
             <div class="target-val">${this._formatTemperature(setTemperature)}</div>
-          </div>
-          <div class="divider"></div>
-          <div class="target-group">
-            <div class="target-label">Temp</div>
-            <div class="target-val">${this._formatTemperature(tankTemperature)}</div>
           </div>
         </div>
       `;
@@ -1756,12 +1754,11 @@ export class SimpleClimateCard extends LitElement {
       .footer-metrics.two-cols {
         grid-template-columns: 1fr 1fr;
       }
-      /* Same width as the graph tile below, content spread evenly inside */
+      /* Same width as the graph tile below, content centred cleanly in equal columns */
       .footer-metrics > .targets {
         justify-self: stretch;
         width: 100%;
         box-sizing: border-box;
-        justify-content: space-between;
       }
       .footer-metrics > .targets > .divider {
         margin: 0;
@@ -1779,21 +1776,32 @@ export class SimpleClimateCard extends LitElement {
       }
 
       .targets {
-        display: flex;
+        display: grid;
         align-items: center;
+        justify-items: center;
+        column-gap: 4px;
         background: rgba(0,0,0,0.26);
         border-radius: 20px;
-        padding: 8px clamp(10px, 3%, 14px);
+        padding: 8px clamp(6px, 2.5%, 12px);
         backdrop-filter: blur(4px);
         flex: 0 0 auto;
         max-width: 100%;
         overflow: hidden;
       }
+      .targets.three-slots {
+        grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr) 1px minmax(0, 1fr);
+      }
+      .targets.two-slots {
+        grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr);
+      }
       .target-group {
         display: flex;
         flex-direction: column;
-        align-items: flex-end;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
         min-width: 0;
+        width: 100%;
       }
       .target-icon-wrap {
         display: flex;
@@ -1804,11 +1812,13 @@ export class SimpleClimateCard extends LitElement {
         min-width: clamp(14px, 2.5cqi, 18px);
         flex: 0 0 auto;
         align-self: center;
+        justify-self: center;
       }
       .target-label {
         font-size: clamp(0.55rem, 2cqi, 0.7rem);
         text-transform: uppercase;
         opacity: 0.7;
+        text-align: center;
       }
       .target-val {
         font-size: clamp(0.75rem, 2.4cqi, 0.95rem);
@@ -1816,6 +1826,7 @@ export class SimpleClimateCard extends LitElement {
         white-space: nowrap;
         display: flex;
         align-items: center;
+        justify-content: center;
         gap: 4px;
       }
       /* Same fade-out rule as .reading-sep, so every separator matches */

@@ -174,7 +174,7 @@ function lt(t){return t+.5|0}at?.({LitElement:rt}),(ot.litElementVersions??=[]).
 
          <div class="metrics-row">
            <div class="footer-metrics ${p?"two-cols":"one-col"}">
-               <div class="targets">
+               <div class="targets ${"off"!==n.state&&void 0!==r&&void 0!==a&&r!==a?"three-slots":"two-slots"}">
                  ${this._renderTargets(n,r,a)}
                </div>
                ${this._renderHotWater(p)}
@@ -189,36 +189,44 @@ function lt(t){return t+.5|0}at?.({LitElement:rt}),(ot.litElementVersions??=[]).
         </div>
         ${this._renderVentilationPanel(y)}
       </ha-card>
-    `}_renderTargets(t,e,i){const s=t.state,n=this._getClimateModeIcon(t),o=this._getClimateActivityIndicator(t),r=[];return r.push(this._renderModeIcon(n,o)),"off"===s?(r.push(j`<div class="divider"></div>`),r.push(j`<div class="target-chip">OFF</div>`)):(r.push(j`<div class="divider"></div>`),void 0!==e&&void 0!==i&&e!==i?r.push(j`
-              <div class="target-group">
-                <div class="target-label">Min</div>
-                <div class="target-val">${this._formatTemperature(e)}</div>
-              </div>
-              <div class="divider"></div>
-              <div class="target-group">
-                <div class="target-label">Max</div>
-                <div class="target-val">${this._formatTemperature(i)}</div>
-              </div>
-            `):r.push(j`
-              <div class="target-group">
-                <div class="target-label">Target</div>
-                <div class="target-val">${this._formatTemperature(null!=e?e:i)}</div>
-              </div>
-            `)),j`${r}`}_renderHotWater(t){if(!t)return j``;const e=t.entity_id,i=t.attributes.temperature,s=t.attributes.current_temperature,n=this._getHotWaterModeIcon(t),o=this._isHotWaterActive(t)?{icon:"mdi:fire",tone:"heating"}:void 0;return j`
+    `}_renderTargets(t,e,i){const s=t.state,n=this._getClimateModeIcon(t),o=this._getClimateActivityIndicator(t);return"off"===s?j`
+          ${this._renderModeIcon(n,o)}
+          <div class="divider"></div>
+          <div class="target-chip">OFF</div>
+        `:void 0!==e&&void 0!==i&&e!==i?j`
+          <div class="target-group">
+            <div class="target-label">Min</div>
+            <div class="target-val">${this._formatTemperature(e)}</div>
+          </div>
+          <div class="divider"></div>
+          ${this._renderModeIcon(n,o)}
+          <div class="divider"></div>
+          <div class="target-group">
+            <div class="target-label">Max</div>
+            <div class="target-val">${this._formatTemperature(i)}</div>
+          </div>
+        `:j`
+        ${this._renderModeIcon(n,o)}
+        <div class="divider"></div>
+        <div class="target-group">
+          <div class="target-label">Target</div>
+          <div class="target-val">${this._formatTemperature(null!=e?e:i)}</div>
+        </div>
+      `}_renderHotWater(t){if(!t)return j``;const e=t.entity_id,i=t.attributes.temperature,s=t.attributes.current_temperature,n=this._getHotWaterModeIcon(t),o=this._isHotWaterActive(t)?{icon:"mdi:fire",tone:"heating"}:void 0;return j`
         <div
-          class="targets hot-water-bubble"
+          class="targets hot-water-bubble three-slots"
           @click=${t=>this._openEntityMoreInfo(e,t)}
         >
+          <div class="target-group">
+            <div class="target-label">Temp</div>
+            <div class="target-val">${this._formatTemperature(s)}</div>
+          </div>
+          <div class="divider"></div>
           ${this._renderModeIcon(n,o)}
           <div class="divider"></div>
           <div class="target-group">
             <div class="target-label">Set</div>
             <div class="target-val">${this._formatTemperature(i)}</div>
-          </div>
-          <div class="divider"></div>
-          <div class="target-group">
-            <div class="target-label">Temp</div>
-            <div class="target-val">${this._formatTemperature(s)}</div>
           </div>
         </div>
       `}_openMoreInfo(){this._openEntityMoreInfo(this.config.entity)}_openEntityMoreInfo(t,e){if(null==e||e.stopPropagation(),t){const e=new CustomEvent("hass-more-info",{detail:{entityId:t},bubbles:!0,composed:!0});this.dispatchEvent(e)}}static get styles(){return o`
@@ -673,12 +681,11 @@ function lt(t){return t+.5|0}at?.({LitElement:rt}),(ot.litElementVersions??=[]).
       .footer-metrics.two-cols {
         grid-template-columns: 1fr 1fr;
       }
-      /* Same width as the graph tile below, content spread evenly inside */
+      /* Same width as the graph tile below, content centred cleanly in equal columns */
       .footer-metrics > .targets {
         justify-self: stretch;
         width: 100%;
         box-sizing: border-box;
-        justify-content: space-between;
       }
       .footer-metrics > .targets > .divider {
         margin: 0;
@@ -696,21 +703,32 @@ function lt(t){return t+.5|0}at?.({LitElement:rt}),(ot.litElementVersions??=[]).
       }
 
       .targets {
-        display: flex;
+        display: grid;
         align-items: center;
+        justify-items: center;
+        column-gap: 4px;
         background: rgba(0,0,0,0.26);
         border-radius: 20px;
-        padding: 8px clamp(10px, 3%, 14px);
+        padding: 8px clamp(6px, 2.5%, 12px);
         backdrop-filter: blur(4px);
         flex: 0 0 auto;
         max-width: 100%;
         overflow: hidden;
       }
+      .targets.three-slots {
+        grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr) 1px minmax(0, 1fr);
+      }
+      .targets.two-slots {
+        grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr);
+      }
       .target-group {
         display: flex;
         flex-direction: column;
-        align-items: flex-end;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
         min-width: 0;
+        width: 100%;
       }
       .target-icon-wrap {
         display: flex;
@@ -721,11 +739,13 @@ function lt(t){return t+.5|0}at?.({LitElement:rt}),(ot.litElementVersions??=[]).
         min-width: clamp(14px, 2.5cqi, 18px);
         flex: 0 0 auto;
         align-self: center;
+        justify-self: center;
       }
       .target-label {
         font-size: clamp(0.55rem, 2cqi, 0.7rem);
         text-transform: uppercase;
         opacity: 0.7;
+        text-align: center;
       }
       .target-val {
         font-size: clamp(0.75rem, 2.4cqi, 0.95rem);
@@ -733,6 +753,7 @@ function lt(t){return t+.5|0}at?.({LitElement:rt}),(ot.litElementVersions??=[]).
         white-space: nowrap;
         display: flex;
         align-items: center;
+        justify-content: center;
         gap: 4px;
       }
       /* Same fade-out rule as .reading-sep, so every separator matches */
