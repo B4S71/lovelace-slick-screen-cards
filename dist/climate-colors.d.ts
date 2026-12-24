@@ -52,5 +52,10 @@ export declare const GLOW: {
 /** Glow behind the air quality label, none while the score is good */
 export declare function airQualityGlow(level: Level): string | undefined;
 export type Activity = 'heating' | 'cooling' | undefined;
+/**
+ * Lite mode has a single flat surface and no glows, so it shows what the system
+ * is doing. Distance to the target stays readable from the dot and its text.
+ */
+export declare function liteSurfaceColor(state: unknown, action: unknown): string;
 export declare function hvacActivity(action: unknown): Activity;
 //# sourceMappingURL=climate-colors.d.ts.map

@@ -182,7 +182,20 @@ export default [
       }),
       terser()
     ]
+  },
+  {
+    input: 'src/state-batcher.ts',
+    output: {
+      file: 'dist/slick-state-batcher.js',
+      format: 'es',
+      sourcemap: true
+    },
+    plugins: [
+      resolve(),
+      typescript({
+        tsconfig: './tsconfig.json'
+      }),
+      terser()
+    ]
   }
 ];
-
-

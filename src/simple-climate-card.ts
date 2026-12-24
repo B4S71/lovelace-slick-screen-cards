@@ -29,6 +29,7 @@ import {
   airQualityLevel,
   GLOW,
   hvacActivity,
+  liteSurfaceColor,
   LEVEL_COLORS,
   surfaceColor,
   temperatureRelation,
@@ -669,7 +670,8 @@ export class SimpleClimateCard extends LitElement {
    */
   private _renderSurface(relation: TemperatureRelation, stateObj: any, air?: string, hotWaterActive = false) {
     if (this.config.lite) {
-      return html`<div class="bg-layer" style="background-color: ${surfaceColor(relation)};"></div>`;
+      const surface = liteSurfaceColor(stateObj.state, stateObj.attributes.hvac_action);
+      return html`<div class="bg-layer" style="background-color: ${surface};"></div>`;
     }
     const activity = stateObj.state === 'off' ? undefined : hvacActivity(stateObj.attributes.hvac_action);
     const score = this._numericState(this.config.air_quality_entity);
@@ -1271,7 +1273,7 @@ export class SimpleClimateCard extends LitElement {
 
       return html`
         <div
-          class="targets hot-water-bubble three-slots"
+          class="targets hot-water-bubble three-slots ${activityIndicator ? 'active' : ''}"
           @click=${(ev: Event) => this._openEntityMoreInfo(hotWaterEntityId, ev)}
         >
           <div class="target-group">
@@ -1866,6 +1868,9 @@ export class SimpleClimateCard extends LitElement {
         color: #81d4fa;
         filter: drop-shadow(0 0 3px rgba(33, 150, 243, 0.6));
         animation-name: pulse-glow-cool;
+      }
+      :host([lite]) .hot-water-bubble.active {
+        background: #b8561c;
       }
       .hot-water-bubble {
         flex-shrink: 0;

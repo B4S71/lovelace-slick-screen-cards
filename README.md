@@ -251,6 +251,18 @@ lite: true
 
 Supported by the clock, weather, energy flow, climate, notification badge and media player cards. Default is off.
 
+In lite mode the climate card surface shows the activity: orange heating, blue cooling, green standby, grey off. The hot water pill turns orange while hot water is being prepared.
+
+### State batcher (optional)
+
+With thousands of entities the frontend itself keeps a weak panel busy, because it copies all states for every message. `dist/slick-state-batcher.js` bundles these messages: entities of the open dashboard update after 150 ms, all others after 5 s at the latest. Add it as an additional JavaScript module resource and name a part of the panel's user agent, other devices are not affected:
+
+```
+/local/private/lovelace-slick-screen-cards/dist/slick-state-batcher.js?ua=MY-PANEL-MODEL
+```
+
+It relies on frontend internals and stays inactive if they change. Remove the resource to disable it.
+
 ## License
 
 MIT
