@@ -4,6 +4,7 @@
  */
 
 import { LitElement, html, css, type PropertyValues } from 'lit';
+import { applyLite, blendFlat, liteStyles } from './lite';
 import type {
   HomeAssistant,
   MiniWeatherCardConfig,
@@ -333,6 +334,7 @@ export class MiniWeatherCard extends LitElement {
     const entityChanged = !this.config || this.config.entity !== newConfig.entity;
 
     this.config = newConfig;
+    applyLite(this, newConfig);
     if (modeChanged) {
       this._activeMode = newConfig.mode || 'daily';
     }
@@ -942,16 +944,20 @@ export class MiniWeatherCard extends LitElement {
         @click=${(ev: Event) => this._openMoreInfo(this.config.entity, ev)}
         @keydown=${(ev: KeyboardEvent) => this._handleKeyDown(ev, this.config.entity)}
       >
-        <div class="bg-layer" style="background-color: ${surface.base};">
-          <div
-            class="glow glow-sky"
-            style="background-color: ${surface.skyGlow}; opacity: ${surface.skyOpacity};"
-          ></div>
-          <div
-            class="glow glow-accent"
-            style="background-color: ${surface.accentGlow}; opacity: ${surface.accentOpacity};"
-          ></div>
-        </div>
+        ${this.config.lite ? html`
+          <div class="bg-layer" style="background-color: ${blendFlat(surface.base, surface.skyGlow, surface.skyOpacity * 0.35)};"></div>
+        ` : html`
+          <div class="bg-layer" style="background-color: ${surface.base};">
+            <div
+              class="glow glow-sky"
+              style="background-color: ${surface.skyGlow}; opacity: ${surface.skyOpacity};"
+            ></div>
+            <div
+              class="glow glow-accent"
+              style="background-color: ${surface.accentGlow}; opacity: ${surface.accentOpacity};"
+            ></div>
+          </div>
+        `}
 
         <div class="container">
           ${!isTiny && (titleText || showDetails) ? html`
@@ -1046,7 +1052,7 @@ export class MiniWeatherCard extends LitElement {
   }
 
   static get styles() {
-    return css`
+    return [css`
       :host {
         display: block;
         height: 100%;
@@ -1415,7 +1421,7 @@ export class MiniWeatherCard extends LitElement {
       ha-card.tiny .temp-big {
         font-size: clamp(1.7rem, 15cqi, 2.5rem);
       }
-    `;
+    `, liteStyles];
   }
 }
 
@@ -1453,6 +1459,7 @@ class MiniWeatherCardEditor extends LitElement {
     const schema = [
       { name: "entity", label: "Wetter-Entität", selector: { entity: { domain: "weather" } } },
       { name: "title", label: "Titel", selector: { text: {} } },
+      { name: "lite", label: "Lite-Modus (einfarbig, ohne Animationen – für schwache Wandtablets)", selector: { boolean: {} } },
       {
         name: "mode",
         label: "Vorhersage-Modus",

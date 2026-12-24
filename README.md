@@ -239,6 +239,18 @@ The CI workflow runs on every push and pull request to `main`/`master`:
 └── package.json          # Project dependencies
 ```
 
+## Lite mode (weak wall panels)
+
+Set `lite: true` on a card to keep layout, values and status colours but drop everything that is expensive to draw: gradients/glow layers, blur, filters, soft shadows, transitions and endless animations.
+
+```yaml
+type: custom:slick-simple-climate-card
+entity: climate.heating_system
+lite: true
+```
+
+Supported by the clock, weather, energy flow, climate, notification badge and media player cards. Default is off.
+
 ## License
 
 MIT

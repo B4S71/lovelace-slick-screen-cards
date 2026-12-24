@@ -54,7 +54,7 @@ export declare class NotificationBadgeCard extends LitElement {
     private _ensureArtColor;
     private _resolveEntityMeta;
     render(): import("lit").TemplateResult<1>;
-    static styles: import("lit").CSSResult;
+    static styles: import("lit").CSSResult[];
 }
 export declare class NotificationBadgeCardEditor extends LitElement {
     hass: HomeAssistant;

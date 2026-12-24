@@ -4,6 +4,7 @@
  */
 
 import { LitElement, html, css, svg, type PropertyValues } from 'lit';
+import { applyLite, blendFlat, liteStyles } from './lite';
 import type {
   HomeAssistant,
   SquircleClockCardConfig,
@@ -112,6 +113,11 @@ const CARD_SCHEMA: SchemaItem[] = [
         ],
       },
     },
+  },
+  {
+    name: "lite",
+    label: "Lite-Modus (einfarbig, ohne Animationen – für schwache Wandtablets)",
+    selector: { boolean: {} },
   },
   {
     name: "font_style",
@@ -305,6 +311,7 @@ export class SquircleClockCard extends LitElement {
     }
 
     this.config = newConfig;
+    applyLite(this, this.config);
     this._normalizedTimers = (newConfig.timers || [])
       .map((item, idx) => {
         if (typeof item === 'string') {
@@ -915,7 +922,7 @@ export class SquircleClockCard extends LitElement {
       line.setAttribute('stroke', timer.color);
       line.setAttribute('stroke-width', stripeWidth.toFixed(1));
       line.setAttribute('stroke-linecap', 'round');
-      line.style.filter = `drop-shadow(0 0 3px ${timer.color})`;
+      if (!this.config.lite) line.style.filter = `drop-shadow(0 0 3px ${timer.color})`;
       this._timerFgLayer.appendChild(line);
     }
   }
@@ -1215,10 +1222,14 @@ export class SquircleClockCard extends LitElement {
     return html`
       <ha-card class="clock-card ${isSlick ? 'surface-slick' : 'surface-theme'} font-${fontStyle}">
         ${isSlick ? html`
-          <div class="bg-layer" style="background-color: ${palette.surface};">
-            <div class="glow glow-primary" style="background-color: ${palette.primaryGlow};"></div>
-            <div class="glow glow-secondary" style="background-color: ${palette.secondaryGlow};"></div>
-          </div>
+          ${this.config.lite ? html`
+            <div class="bg-layer" style="background-color: ${blendFlat(palette.surface, palette.primaryGlow, 0.3)};"></div>
+          ` : html`
+            <div class="bg-layer" style="background-color: ${palette.surface};">
+              <div class="glow glow-primary" style="background-color: ${palette.primaryGlow};"></div>
+              <div class="glow glow-secondary" style="background-color: ${palette.secondaryGlow};"></div>
+            </div>
+          `}
         ` : ''}
 
         <div class="content-layer">
@@ -1231,7 +1242,7 @@ export class SquircleClockCard extends LitElement {
   }
 
   static get styles() {
-    return css`
+    return [css`
       :host {
         display: block;
         width: 100%;
@@ -1512,7 +1523,7 @@ export class SquircleClockCard extends LitElement {
         white-space: nowrap;
         font-variant-numeric: tabular-nums;
       }
-    `;
+    `, liteStyles];
   }
 }
 

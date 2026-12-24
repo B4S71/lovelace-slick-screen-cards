@@ -4,6 +4,7 @@
  */
 
 import { LitElement, html, css, type PropertyValues } from 'lit';
+import { applyLite, liteStyles } from './lite';
 import {
   Chart,
   LineController,
@@ -191,6 +192,7 @@ export class SimpleClimateCard extends LitElement {
   setConfig(config: SimpleClimateCardConfig) {
     if (!config) throw new Error("Invalid configuration");
     this.config = { name: "Climate", ...config };
+    applyLite(this, this.config);
     this._entityIds = collectConfigEntityIds(this.config);
 
     if (this.config.name && typeof this.config.name !== 'string') throw new Error("name must be a string");
@@ -666,6 +668,9 @@ export class SimpleClimateCard extends LitElement {
    * a fixed mask, so colour and opacity fade smoothly and nothing animates idle.
    */
   private _renderSurface(relation: TemperatureRelation, stateObj: any, air?: string, hotWaterActive = false) {
+    if (this.config.lite) {
+      return html`<div class="bg-layer" style="background-color: ${surfaceColor(relation)};"></div>`;
+    }
     const activity = stateObj.state === 'off' ? undefined : hvacActivity(stateObj.attributes.hvac_action);
     const score = this._numericState(this.config.air_quality_entity);
     const quality = score === undefined ? undefined : airQualityGlow(airQualityLevel(score));
@@ -1302,7 +1307,7 @@ export class SimpleClimateCard extends LitElement {
   }
 
   static get styles() {
-    return css`
+    return [css`
       :host {
         display: block;
         height: 100%;
@@ -2021,7 +2026,7 @@ export class SimpleClimateCard extends LitElement {
           grid-template-columns: minmax(0, 1fr);
         }
       }
-    `;
+    `, liteStyles];
   }
 }
 
@@ -2054,6 +2059,7 @@ class SimpleClimateCardEditor extends LitElement {
       const schema = [
         { name: "entity", label: "Entity", selector: { entity: { domain: "climate" } } },
          { name: "name", label: "Name", selector: { text: {} } },
+        { name: "lite", label: "Lite-Modus (einfarbig, ohne Animationen – für schwache Wandtablets)", selector: { boolean: {} } },
         { name: "hot_water_entity", label: "Hot Water Entity", selector: { entity: { domain: "water_heater" } } },
         { name: "hot_water_active_entity", label: "Hot Water Active Entity", selector: { entity: {} } },
         { name: "show_heating_graph", label: "Show Heating 24h Graph", selector: { boolean: {} } },

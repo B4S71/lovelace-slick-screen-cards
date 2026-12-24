@@ -4,6 +4,7 @@
  */
 
 import { LitElement, html, css, type PropertyValues } from 'lit';
+import { applyLite, liteStyles } from './lite';
 import type {
   HomeAssistant,
   HassEntity,
@@ -162,6 +163,7 @@ export class NotificationBadgeCard extends LitElement {
     }
 
     this.config = newConfig;
+    applyLite(this, newConfig);
     this._entityIds = collectConfigEntityIds(this.config);
     this._scheduleMidnightRefresh();
   }
@@ -661,7 +663,7 @@ export class NotificationBadgeCard extends LitElement {
     `;
   }
 
-  static styles = css`
+  static styles = [css`
     :host {
       display: block;
       height: 100%;
@@ -888,7 +890,12 @@ export class NotificationBadgeCard extends LitElement {
       color: currentColor;
       filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.25));
     }
-  `;
+  `, liteStyles, css`
+    :host([lite]) .badge,
+    :host([lite]) .badge * {
+      box-shadow: none !important;
+    }
+  `];
 }
 
 export class NotificationBadgeCardEditor extends LitElement {
@@ -920,6 +927,7 @@ export class NotificationBadgeCardEditor extends LitElement {
     if (!this.hass || !this._config) return html``;
 
     const schema = [
+      { name: "lite", label: "Lite-Modus (einfarbig, ohne Animationen – für schwache Wandtablets)", selector: { boolean: {} } },
       { name: "show_status", label: "Status-Text im Badge anzeigen (Pill-Modus)", selector: { boolean: {} } },
       {
         name: "align",

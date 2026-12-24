@@ -4,6 +4,7 @@
  */
 
 import { LitElement, html, css, type PropertyValues } from 'lit';
+import { applyLite, liteStyles } from './lite';
 import {
   Chart,
   LineController,
@@ -181,6 +182,7 @@ export class EnergyFlowCard extends LitElement {
     }
 
     this.config = newConfig as EnergyFlowCardConfig;
+    applyLite(this, this.config);
     this._entityIds = collectConfigEntityIds(this.config);
   }
 
@@ -921,6 +923,9 @@ export class EnergyFlowCard extends LitElement {
 
   private _renderSurface(mode: FlowMode, solar: number, grid: number, battery: number) {
     const baseColor = SURFACE_COLORS[mode];
+    if (this.config.lite) {
+      return html`<div class="bg-layer" style="background-color: ${baseColor};"></div>`;
+    }
     const solarIntensity = solar > 15 ? (0.25 + 0.75 * this._getLogarithmicPowerRatio(solar, 8000, 150)).toFixed(2) : '0';
     const gridImportIntensity = grid > 50 ? (0.20 + 0.75 * this._getLogarithmicPowerRatio(grid, 6000, 250)).toFixed(2) : '0';
     const gridExportIntensity = grid < -50 ? (0.20 + 0.75 * this._getLogarithmicPowerRatio(-grid, 6000, 250)).toFixed(2) : '0';
@@ -1283,7 +1288,7 @@ export class EnergyFlowCard extends LitElement {
   }
 
   static get styles() {
-    return css`
+    return [css`
       :host {
         display: block;
         height: 100%;
@@ -1776,7 +1781,7 @@ export class EnergyFlowCard extends LitElement {
       ha-card.tiny .power-big {
         font-size: clamp(1rem, 5cqi, 1.35rem);
       }
-    `;
+    `, liteStyles];
   }
 }
 
@@ -1814,6 +1819,7 @@ export class EnergyFlowCardEditor extends LitElement {
     if (!this.hass || !this._config) return html``;
     const schema = [
       { name: "title", label: "Titel", selector: { text: {} } },
+      { name: "lite", label: "Lite-Modus (einfarbig, ohne Animationen – für schwache Wandtablets)", selector: { boolean: {} } },
       { name: "solar_entity", label: "Solar Leistung (W / kW)", selector: { entity: { domain: "sensor" } } },
       { name: "solar_today_energy_entity", label: "Solar Erzeugt heute (kWh, optional)", selector: { entity: { domain: "sensor" } } },
       { name: "solar_total_energy_entity", label: "Solar Gesamtzähler (optional, berechnet heute ab 0 Uhr)", selector: { entity: { domain: "sensor" } } },

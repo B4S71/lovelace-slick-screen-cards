@@ -4,6 +4,7 @@
  */
 
 import { LitElement, html, css, type PropertyValues } from 'lit';
+import { applyLite, liteStyles } from './lite';
 import type {
   HomeAssistant,
   HassEntity,
@@ -268,6 +269,7 @@ export class MediaPlayerCard extends LitElement {
     }
 
     this.config = newConfig;
+    applyLite(this, newConfig);
     this._entityIds = collectConfigEntityIds(this.config);
   }
 
@@ -1067,7 +1069,7 @@ export class MediaPlayerCard extends LitElement {
     return html`
       <ha-card
         class="media-card ${layoutMode} state-${isPlaying ? 'playing' : isPaused ? 'paused' : 'inactive'}"
-        style="--media-accent: ${surface.accent}; background-color: ${surface.base}; background-image: ${surface.bgImage};"
+        style="--media-accent: ${surface.accent}; background-color: ${surface.base}; background-image: ${this.config.lite ? 'none' : surface.bgImage};"
       >
         <div class="container">
           <!-- TOP HEADER BAR -->
@@ -1418,7 +1420,7 @@ export class MediaPlayerCard extends LitElement {
   }
 
   static get styles() {
-    return css`
+    return [css`
       :host {
         display: block;
         width: 100%;
@@ -2189,7 +2191,7 @@ export class MediaPlayerCard extends LitElement {
         width: 19px;
         height: 19px;
       }
-    `;
+    `, liteStyles];
   }
 }
 
@@ -2228,6 +2230,7 @@ class MediaPlayerCardEditor extends LitElement {
     const schema = [
       { name: 'entity', label: 'Media-Player Entität', selector: { entity: { domain: 'media_player' } } },
       { name: 'name', label: 'Titel (optional)', selector: { text: {} } },
+      { name: 'lite', label: 'Lite-Modus (einfarbig, ohne Animationen – für schwache Wandtablets)', selector: { boolean: {} } },
       { name: 'entities', label: 'Weitere Player zum Umschalten (optional)', selector: { entity: { domain: 'media_player', multiple: true } } },
       { name: 'group_entities', label: 'Lautsprecher-Gruppe (optional)', selector: { entity: { domain: 'media_player', multiple: true } } },
       { name: 'use_art_colors', label: 'Farben aus Album-Cover ableiten', selector: { boolean: {} } },

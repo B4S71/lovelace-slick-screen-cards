@@ -82,6 +82,8 @@ export interface BucketData {
 }
 export interface MiniWeatherCardConfig extends LovelaceCardConfig {
     type: 'custom:slick-minimal-weather-card';
+    /** Flat colours, no animations/blur/filters, for weak wall panels */
+    lite?: boolean;
     entity: string;
     title?: string;
     mode?: 'daily' | 'hourly';
@@ -112,6 +114,8 @@ export interface SquircleClockTimerConfig {
 }
 export interface SquircleClockCardConfig extends LovelaceCardConfig {
     type: 'custom:slick-squircle-clock-card';
+    /** Flat colours, no animations/blur/filters, for weak wall panels */
+    lite?: boolean;
     display_mode?: 'analog' | 'digital';
     font_style?: 'standard' | 'thin' | 'retro';
     surface_style?: 'slick' | 'theme';
@@ -127,6 +131,8 @@ export interface SquircleClockCardConfig extends LovelaceCardConfig {
 }
 export interface SimpleClimateCardConfig extends LovelaceCardConfig {
     type: 'custom:slick-simple-climate-card';
+    /** Flat colours, no animations/blur/filters, for weak wall panels */
+    lite?: boolean;
     entity: string;
     name?: string;
     hot_water_entity?: string;
@@ -193,6 +199,8 @@ export interface SimpleClimateCardConfig extends LovelaceCardConfig {
 }
 export interface EnergyFlowCardConfig extends LovelaceCardConfig {
     type: 'custom:slick-energy-flow-card';
+    /** Flat colours, no animations/blur/filters, for weak wall panels */
+    lite?: boolean;
     title?: string;
     grid_entity?: string;
     grid_import_entity?: string;
@@ -275,6 +283,8 @@ export interface EntityBadgeConfig {
 }
 export interface NotificationBadgeCardConfig extends LovelaceCardConfig {
     type: 'custom:slick-notification-badge-card';
+    /** Flat colours, no animations/blur/filters, for weak wall panels */
+    lite?: boolean;
     calendars?: CalendarBadgeConfig[];
     entities?: EntityBadgeConfig[];
     size?: number;
@@ -299,6 +309,8 @@ export interface MediaPresetConfig {
 }
 export interface MediaPlayerCardConfig extends LovelaceCardConfig {
     type: 'custom:slick-media-player-card';
+    /** Flat colours, no animations/blur/filters, for weak wall panels */
+    lite?: boolean;
     entity: string;
     /** Optional additional players shown as quick-switch pills in the header */
     entities?: string[];

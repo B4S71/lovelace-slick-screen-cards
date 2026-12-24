@@ -122,6 +122,6 @@ export declare class SimpleClimateCard extends LitElement {
     _renderHotWater(hotWaterStateObj?: any): import("lit").TemplateResult<1>;
     _openMoreInfo(): void;
     _openEntityMoreInfo(entityId?: string, ev?: Event): void;
-    static get styles(): import("lit").CSSResult;
+    static get styles(): import("lit").CSSResult[];
 }
 //# sourceMappingURL=simple-climate-card.d.ts.map

@@ -91,6 +91,6 @@ export declare class SquircleClockCard extends LitElement {
     private _renderAnalogDial;
     private _renderDigitalDial;
     render(): import("lit").TemplateResult<1>;
-    static get styles(): import("lit").CSSResult;
+    static get styles(): import("lit").CSSResult[];
 }
 //# sourceMappingURL=squircle-clock-card.d.ts.map
