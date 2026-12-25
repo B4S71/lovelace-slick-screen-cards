@@ -204,6 +204,8 @@ export class MiniWeatherCard extends LitElement {
   private _forecastInterval?: number;
   private _forecastUnsub?: () => void;
   private _forecastRequestToken = 0;
+  /** Whether the weather entity was available when the feed was last set up. */
+  private _feedEntityReady = false;
   private _entityIds = new Set<string>();
   private _lastValidValues = new Map<string, number>();
   private _lastTimeOfDay: TimeOfDay = 'day';
@@ -387,6 +389,17 @@ export class MiniWeatherCard extends LitElement {
     super.updated(changedProps);
     this._lastTimeOfDay = this._resolveTimeOfDay();
 
+    // After a Home Assistant restart the entity is missing or unavailable for a
+    // while and the server-side forecast subscription is gone: subscribe again
+    // as soon as it is back.
+    const entityReady = this._isEntityReady();
+    if (!entityReady) {
+      this._feedEntityReady = false;
+    } else if (!this._feedEntityReady && this.isConnected) {
+      void this._setupForecastFeed();
+      return;
+    }
+
     const isFirstHass = changedProps.has('hass') && !changedProps.get('hass');
     if ((isFirstHass || changedProps.has('config') || changedProps.has('_activeMode')) && this.isConnected && this.hass && this.config) {
       const expectedKey = `${this.config.entity || ''}:${this._activeMode}`;
@@ -400,6 +413,11 @@ export class MiniWeatherCard extends LitElement {
   // FORECAST FEED (WebSocket push subscription with WS/REST fallback)
   // ----------------------------------------------------------------------
 
+  private _isEntityReady(): boolean {
+    const state = this.hass?.states[this.config?.entity || '']?.state;
+    return state !== undefined && state !== 'unavailable';
+  }
+
   private _clearPollTimer(): void {
     if (this._forecastInterval !== undefined) {
       window.clearInterval(this._forecastInterval);
@@ -411,7 +429,8 @@ export class MiniWeatherCard extends LitElement {
     this._clearPollTimer();
     if (this._forecastUnsub) {
       try {
-        this._forecastUnsub();
+        // After a reconnect the server may no longer know this subscription
+        void Promise.resolve(this._forecastUnsub() as unknown).catch(() => undefined);
       } catch {
         // ignore unsubscribe errors on closed sockets
       }
@@ -426,6 +445,7 @@ export class MiniWeatherCard extends LitElement {
     const mode = this._activeMode || 'daily';
     const key = `${entityId || ''}:${mode}`;
     this._forecastKey = key;
+    this._feedEntityReady = this._isEntityReady();
 
     if (!this.hass || !entityId || this.config?.show_forecast === false) {
       this._forecast = [];

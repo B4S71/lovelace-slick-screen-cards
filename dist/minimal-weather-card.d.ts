@@ -16,6 +16,8 @@ export declare class MiniWeatherCard extends LitElement {
     private _forecastInterval?;
     private _forecastUnsub?;
     private _forecastRequestToken;
+    /** Whether the weather entity was available when the feed was last set up. */
+    private _feedEntityReady;
     private _entityIds;
     private _lastValidValues;
     private _lastTimeOfDay;
@@ -66,6 +68,7 @@ export declare class MiniWeatherCard extends LitElement {
     setConfig(config: MiniWeatherCardConfig): void;
     protected shouldUpdate(changedProps: PropertyValues): boolean;
     protected updated(changedProps: PropertyValues): void;
+    private _isEntityReady;
     private _clearPollTimer;
     private _teardownForecastFeed;
     private _setupForecastFeed;
